@@ -4,7 +4,22 @@ import * as api from './api.js';
 import { cover } from './cards.js';
 import { fill, h, icon, swap } from './dom.js';
 import { navigate } from './router.js';
-import { FLASH_MS, LINKS, PRELOAD_AHEAD, PROGRESS_SAVE_MS, READER_PREFS_KEY } from './settings.js';
+import {
+  FLASH_MS,
+  LINKS,
+  PRELOAD_AHEAD,
+  PROGRESS_SAVE_MS,
+  PULL_BOTTOM_SLOP_PX,
+  PULL_EDGE_GUARD_PX,
+  PULL_NEXT_RESET_MS,
+  PULL_NEXT_TOUCH_PX,
+  PULL_NEXT_WHEEL_ABSORB_MAX_MS,
+  PULL_NEXT_WHEEL_GAP_MS,
+  PULL_NEXT_WHEEL_GRACE_MS,
+  PULL_NEXT_WHEEL_PX,
+  PULL_NEXT_WHEEL_STEP_MAX,
+  READER_PREFS_KEY,
+} from './settings.js';
 import { shell } from './shell.js';
 import { setFavorite } from './store.js';
 import { shortDate, W } from './words.js';
@@ -27,13 +42,58 @@ const DEFAULT_PREFS = {
 
 let progressChain = Promise.resolve();
 const prefetchedChapters = new Map(); // key -> { at, data, promise }
+let pendingStartChapterId = null;
+let wheelAbsorber = null;
+
+function stopWheelAbsorber() {
+  if (!wheelAbsorber) return;
+  const { fn, idle, cap, release } = wheelAbsorber;
+  wheelAbsorber = null;
+  clearTimeout(idle);
+  clearTimeout(cap);
+  window.removeEventListener('wheel', fn, { capture: true });
+  window.removeEventListener('pointerdown', release, { capture: true });
+  window.removeEventListener('touchstart', release, { capture: true });
+}
+
+function absorbWheelMomentum() {
+  stopWheelAbsorber();
+  const release = () => stopWheelAbsorber();
+  const fn = (e) => {
+    if (e.ctrlKey || e.deltaY <= 0) {
+      stopWheelAbsorber();
+      return;
+    }
+    e.preventDefault();
+    if (wheelAbsorber) {
+      clearTimeout(wheelAbsorber.idle);
+      wheelAbsorber.idle = setTimeout(release, PULL_NEXT_WHEEL_GAP_MS);
+    }
+  };
+  wheelAbsorber = {
+    fn,
+    release,
+    idle: setTimeout(release, PULL_NEXT_WHEEL_GAP_MS),
+    cap: setTimeout(release, PULL_NEXT_WHEEL_ABSORB_MAX_MS),
+  };
+  window.addEventListener('wheel', fn, { passive: false, capture: true });
+  window.addEventListener('pointerdown', release, { passive: true, capture: true });
+  window.addEventListener('touchstart', release, { passive: true, capture: true });
+}
 
 function prefetchKey(mangaId, chapterId, workId) {
   return `${mangaId}:${chapterId}:${workId ?? ''}`;
 }
 
-function clearPrefetch() {
+export function clearPrefetch() {
   prefetchedChapters.clear();
+}
+
+function markPrefetchedChapterRead(chapterId) {
+  for (const entry of prefetchedChapters.values()) {
+    const ch = entry.data?.chapters?.find((c) => c.id === chapterId);
+    if (ch) ch.is_read = true;
+  }
 }
 
 function takePrefetch(key) {
@@ -503,6 +563,8 @@ export function renderReaderIndex(root, mangaId, loc) {
 export function renderReaderChapter(root, mangaId, chapterId, loc) {
   const ctrl = new AbortController();
   const askedWork = workParam(loc);
+  const forceStart = pendingStartChapterId === chapterId;
+  pendingStartChapterId = null;
   const prefs = loadPrefs();
   let mode = modeFor(prefs, mangaId);
   let data = null;
@@ -516,10 +578,18 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
   let lastSavedKey = '';
   let scrollRaf = 0;
   let initialRaf = 0;
+  let initialRaf2 = 0;
   let ready = false;
+  let navigating = false;
   let userScrolled = false;
   let initialTargetPage = 0;
   let touchStart = null;
+  let pullTouch = null;
+  let wheelPull = 0;
+  let bottomSince = 0;
+  let lastWheelAt = 0;
+  let wheelArmed = false;
+  let wheelResetTimer = null;
   let lastTap = { t: 0, x: 0, y: 0 };
   let zoomOn = false;
   let zoomOrigin = '50% 50%';
@@ -536,20 +606,244 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
   shell.setSwitches(null);
   shell.setActiveTab('');
   shell.setReaderMode(true);
-  window.scrollTo(0, 0);
+  window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+
+  const zoomedViewport = () => (window.visualViewport?.scale ?? 1) > 1.05;
+  const atBottom = () => {
+    const vv = window.visualViewport;
+    const viewBottom = vv ? vv.pageTop + vv.height : window.scrollY + window.innerHeight;
+    return viewBottom >= document.documentElement.scrollHeight - PULL_BOTTOM_SLOP_PX;
+  };
+  const lastPageSettled = () =>
+    Boolean(els.stage?.querySelector(`.rd-page[data-page="${pages.length - 1}"].loaded`));
+  const canPullNext = () =>
+    Boolean(
+      mode === 'vertical' &&
+        ready &&
+        !navigating &&
+        data?.next_chapter_id &&
+        pages.length &&
+        !drawerOpen &&
+        !settingsOpen &&
+        lastPageSettled() &&
+        (currentPage === pages.length - 1 || pages.length === 1),
+    );
+  const nextChapterName = () =>
+    data?.chapters?.find((c) => c.id === data.next_chapter_id)?.name || '';
+
+  function cancelInitialFrames() {
+    if (initialRaf) {
+      cancelAnimationFrame(initialRaf);
+      initialRaf = 0;
+    }
+    if (initialRaf2) {
+      cancelAnimationFrame(initialRaf2);
+      initialRaf2 = 0;
+    }
+    document.documentElement.style.overflow = '';
+  }
+
+  function armBottomIfIdle() {
+    if (mode !== 'vertical' || !ready || !atBottom()) return;
+    const now = Date.now();
+    if (!bottomSince) bottomSince = now;
+    if (now - lastWheelAt >= PULL_NEXT_WHEEL_GAP_MS) {
+      wheelArmed = true;
+      bottomSince = Math.min(bottomSince, now - PULL_NEXT_WHEEL_GRACE_MS);
+    }
+  }
+
+  function setReady(val) {
+    ready = val;
+    els.root?.classList.toggle('is-ready', val);
+    if (val) armBottomIfIdle();
+  }
+
+  function mountVerticalPosition(killBounce) {
+    cancelInitialFrames();
+    setReady(false);
+    if (killBounce) {
+      document.documentElement.style.overflow = 'hidden';
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+    }
+    initialRaf = requestAnimationFrame(() => {
+      initialRaf = 0;
+      if (ctrl.signal.aborted || mode !== 'vertical') {
+        document.documentElement.style.overflow = '';
+        return;
+      }
+      if (killBounce) document.documentElement.style.overflow = '';
+      if (!userScrolled) {
+        if (currentPage > 0) jumpToPage(currentPage, false);
+        else window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+      }
+      initialRaf2 = requestAnimationFrame(() => {
+        initialRaf2 = 0;
+        if (ctrl.signal.aborted || mode !== 'vertical') return;
+        if (!userScrolled && currentPage === 0 && window.scrollY !== 0) {
+          window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+        }
+        setReady(true);
+      });
+    });
+  }
+
+  function paintPull(ratio, touchGesture) {
+    if (!els.pullHint) return;
+    const clamped = Math.max(0, Math.min(1, ratio));
+    els.pullHint.classList.toggle('active', touchGesture && clamped > 0);
+    els.pullHint.classList.toggle('ready', clamped >= 1);
+    if (els.pullFill) els.pullFill.style.transform = `scaleX(${clamped.toFixed(3)})`;
+    if (els.pullText) {
+      const name = nextChapterName();
+      if (navigating) els.pullText.textContent = W.reader.pullNextGoing;
+      else if (clamped >= 1) {
+        els.pullText.textContent = touchGesture ? W.reader.pullNextReady(name) : W.reader.pullNextGoing;
+      } else {
+        els.pullText.textContent = W.reader.pullNext(name);
+      }
+    }
+  }
+
+  function resetPull() {
+    pullTouch = null;
+    wheelPull = 0;
+    clearTimeout(wheelResetTimer);
+    paintPull(0, false);
+  }
 
   const onPageHide = () => flushProgress(true);
   const onVisibility = () => {
     if (document.visibilityState === 'hidden') flushProgress(true);
   };
-  const onUserScrollIntent = () => {
-    userScrolled = true;
+  const onWheel = (e) => {
+    if (e.defaultPrevented) return;
+    if (ready) userScrolled = true;
+    const now = Date.now();
+    const gap = now - lastWheelAt;
+    lastWheelAt = now;
+    if (!canPullNext() || e.ctrlKey || zoomedViewport()) return;
+    if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+      if (wheelPull > 0) resetPull();
+      return;
+    }
+    if (e.deltaY <= 0 || !atBottom()) {
+      if (wheelPull > 0) {
+        wheelPull = 0;
+        clearTimeout(wheelResetTimer);
+        paintPull(0, false);
+      }
+      if (!atBottom()) {
+        bottomSince = 0;
+        wheelArmed = false;
+      }
+      return;
+    }
+    if (!bottomSince) bottomSince = now;
+    if (!wheelArmed) {
+      if (gap >= PULL_NEXT_WHEEL_GAP_MS && now - bottomSince >= PULL_NEXT_WHEEL_GRACE_MS) {
+        wheelArmed = true;
+      } else {
+        // Keep grace window pushed while continuous arrival inertia is still firing.
+        if (gap < PULL_NEXT_WHEEL_GAP_MS) bottomSince = now;
+        return;
+      }
+    }
+    const unit = e.deltaMode === 1 ? 24 : e.deltaMode === 2 ? 300 : 1;
+    wheelPull += Math.min(PULL_NEXT_WHEEL_STEP_MAX, Math.max(0, e.deltaY * unit));
+    paintPull(wheelPull / PULL_NEXT_WHEEL_PX, false);
+    clearTimeout(wheelResetTimer);
+    if (wheelPull >= PULL_NEXT_WHEEL_PX) {
+      wheelPull = 0;
+      paintPull(1, false);
+      absorbWheelMomentum();
+      goChapter(data.next_chapter_id, { markCurrentRead: true, fromStart: true });
+      return;
+    }
+    wheelResetTimer = setTimeout(() => {
+      wheelPull = 0;
+      if (!pullTouch && !navigating) paintPull(0, false);
+    }, PULL_NEXT_RESET_MS);
+  };
+  const onTouchStart = (e) => {
+    if (e.touches.length !== 1 || !canPullNext() || zoomedViewport()) {
+      if (pullTouch) resetPull();
+      return;
+    }
+    if (
+      e.target instanceof Element &&
+      e.target.closest('button, a, input, select, header, footer, aside, [role="dialog"]')
+    ) {
+      if (pullTouch) resetPull();
+      return;
+    }
+    const t = e.touches[0];
+    if (t.clientX < PULL_EDGE_GUARD_PX || t.clientX > window.innerWidth - PULL_EDGE_GUARD_PX) {
+      if (pullTouch) resetPull();
+      return;
+    }
+    if (!atBottom()) {
+      if (pullTouch) resetPull();
+      return;
+    }
+    pullTouch = { startX: t.clientX, anchorY: t.clientY, px: 0 };
+  };
+  const onTouchMove = (e) => {
+    if (ready) userScrolled = true;
+    if (!pullTouch) return;
+    if (e.touches.length !== 1 || !canPullNext() || zoomedViewport() || !atBottom()) {
+      resetPull();
+      return;
+    }
+    const t = e.touches[0];
+    if (t.clientY > pullTouch.anchorY) {
+      pullTouch.anchorY = t.clientY;
+    }
+    const px = Math.max(0, pullTouch.anchorY - t.clientY);
+    if (Math.abs(t.clientX - pullTouch.startX) > Math.max(36, px)) {
+      resetPull();
+      return;
+    }
+    pullTouch.px = px;
+    paintPull(pullTouch.px / PULL_NEXT_TOUCH_PX, true);
+  };
+  const onTouchEnd = (e) => {
+    if (!pullTouch) return;
+    const reached =
+      e.type === 'touchend' &&
+      pullTouch.px >= PULL_NEXT_TOUCH_PX &&
+      atBottom() &&
+      canPullNext() &&
+      !zoomedViewport();
+    pullTouch = null;
+    if (reached) {
+      paintPull(1, false);
+      goChapter(data.next_chapter_id, { markCurrentRead: true, fromStart: true });
+    } else {
+      paintPull(0, false);
+    }
   };
   const onScroll = () => {
-    if (mode !== 'vertical' || !ready || scrollRaf) return;
+    if (mode !== 'vertical' || !ready) return;
+    if (atBottom()) {
+      const now = Date.now();
+      if (!bottomSince) {
+        bottomSince = now;
+        wheelArmed = now - lastWheelAt >= PULL_NEXT_WHEEL_GAP_MS;
+      }
+    } else {
+      bottomSince = 0;
+      wheelArmed = false;
+      if (wheelPull > 0) {
+        wheelPull = 0;
+        clearTimeout(wheelResetTimer);
+        paintPull(0, false);
+      }
+    }
+    if (scrollRaf) return;
     scrollRaf = requestAnimationFrame(() => {
       scrollRaf = 0;
-      if (ready && !ctrl.signal.aborted) updateVerticalPage();
+      if (mode === 'vertical' && ready && !ctrl.signal.aborted) updateVerticalPage();
     });
   };
 
@@ -557,8 +851,11 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
   document.addEventListener('visibilitychange', onVisibility);
   window.addEventListener('scroll', onScroll, { passive: true });
   window.addEventListener('resize', onScroll, { passive: true });
-  window.addEventListener('wheel', onUserScrollIntent, { passive: true });
-  window.addEventListener('touchmove', onUserScrollIntent, { passive: true });
+  window.addEventListener('wheel', onWheel, { passive: true });
+  window.addEventListener('touchstart', onTouchStart, { passive: true });
+  window.addEventListener('touchmove', onTouchMove, { passive: true });
+  window.addEventListener('touchend', onTouchEnd, { passive: true });
+  window.addEventListener('touchcancel', onTouchEnd, { passive: true });
 
   load();
 
@@ -566,17 +863,24 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
     onKey,
     cleanup() {
       flushProgress(true);
-      ready = false;
+      setReady(false);
       clearTimeout(saveTimer);
       clearTimeout(clickTimer);
-      if (scrollRaf) cancelAnimationFrame(scrollRaf);
-      if (initialRaf) cancelAnimationFrame(initialRaf);
+      clearTimeout(wheelResetTimer);
+      if (scrollRaf) {
+        cancelAnimationFrame(scrollRaf);
+        scrollRaf = 0;
+      }
+      cancelInitialFrames();
       window.removeEventListener('pagehide', onPageHide);
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', onScroll);
-      window.removeEventListener('wheel', onUserScrollIntent);
-      window.removeEventListener('touchmove', onUserScrollIntent);
+      window.removeEventListener('wheel', onWheel);
+      window.removeEventListener('touchstart', onTouchStart);
+      window.removeEventListener('touchmove', onTouchMove);
+      window.removeEventListener('touchend', onTouchEnd);
+      window.removeEventListener('touchcancel', onTouchEnd);
       ctrl.abort();
       shell.setReaderMode(false);
     },
@@ -613,10 +917,11 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
     if (ctrl.signal.aborted) return;
     pages = data.pages || [];
     const ch = data.chapter;
-    const savedPage = ch.is_read ? 0 : Math.min(Math.max(0, ch.last_page_read || 0), Math.max(0, pages.length - 1));
+    const savedPage =
+      forceStart || ch.is_read ? 0 : Math.min(Math.max(0, ch.last_page_read || 0), Math.max(0, pages.length - 1));
     currentPage = savedPage;
     initialTargetPage = savedPage;
-    ready = false;
+    setReady(false);
     userScrolled = false;
     nextPrefetched = false;
     zoomOn = false;
@@ -626,31 +931,20 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
     loadedPages.clear();
     const title = data.work?.title || data.manga.title;
     document.title = `${ch.name} · ${title} · ${W.brand}`;
-    window.scrollTo(0, 0);
     draw();
     if (pages.length) {
       if (mode === 'vertical') {
-        if (currentPage > 0) jumpToPage(currentPage, false);
-        else window.scrollTo(0, 0);
-        if (initialRaf) cancelAnimationFrame(initialRaf);
-        initialRaf = requestAnimationFrame(() => {
-          initialRaf = 0;
-          if (ctrl.signal.aborted) return;
-          if (!userScrolled) {
-            if (currentPage > 0) jumpToPage(currentPage, false);
-            else window.scrollTo(0, 0);
-          }
-          ready = true;
-        });
+        mountVerticalPosition(true);
       } else {
-        window.scrollTo(0, 0);
-        ready = true;
+        window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+        setReady(true);
       }
       preloadAround(currentPage);
       maybePrefetchNext();
       saveProgressNow(false, false);
     } else {
-      ready = true;
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+      setReady(true);
     }
   }
 
@@ -676,14 +970,18 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
     return data?.work?.id ?? askedWork;
   }
 
-  function goChapter(targetId, markCurrentRead = false) {
-    if (!targetId) return;
+  function goChapter(targetId, { markCurrentRead = false, fromStart = false } = {}) {
+    if (!targetId || navigating) return;
+    navigating = true;
+    clearTimeout(wheelResetTimer);
     if (markCurrentRead) {
       clearTimeout(saveTimer);
       saveProgressNow(true, false);
+      markPrefetchedChapterRead(data.chapter.id);
     } else {
       flushProgress(false);
     }
+    pendingStartChapterId = fromStart ? targetId : null;
     navigate(LINKS.readChapter(data.manga.id, targetId, workId()));
   }
 
@@ -878,14 +1176,27 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
         ),
         h(
           'button.rd-nav-btn',
-          { type: 'button', disabled: !nextId, onclick: () => goChapter(nextId) },
+          { type: 'button', disabled: !nextId, onclick: () => goChapter(nextId, { fromStart: true }) },
           W.reader.nextChapter,
           icon('right'),
         ),
       ),
     );
 
+    if (scrollRaf) {
+      cancelAnimationFrame(scrollRaf);
+      scrollRaf = 0;
+    }
+    cancelInitialFrames();
     els.stage = h('div.rd-stage');
+    els.pullHint = null;
+    els.pullText = null;
+    els.pullFill = null;
+    pullTouch = null;
+    wheelPull = 0;
+    bottomSince = 0;
+    wheelArmed = false;
+    clearTimeout(wheelResetTimer);
     applyStageBrightness();
     if (!pages.length) {
       els.stage.append(h('div.reader-loading', null, h('p', null, W.reader.emptyChapters)));
@@ -906,6 +1217,7 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
     });
 
     els.root.append(topBar, els.stage, bottomBar, els.pill, els.zoomTag, els.backdrop, els.drawer, els.settings);
+    els.root.classList.toggle('is-ready', ready);
     swap(root, els.root);
     updateIndicator();
   }
@@ -932,6 +1244,7 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
       if (mode === 'vertical' && initialTargetPage > 0 && !userScrolled && idx < initialTargetPage) {
         jumpToPage(initialTargetPage, false);
       }
+      if (mode === 'vertical' && idx === pages.length - 1) armBottomIfIdle();
     });
     img.addEventListener('error', () => {
       if (attempt < 1 && !ctrl.signal.aborted) {
@@ -944,6 +1257,7 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
         return;
       }
       wrap.classList.add('loaded');
+      if (mode === 'vertical' && idx === pages.length - 1) armBottomIfIdle();
       const retry = h(
         'button.btn.rd-retry',
         {
@@ -968,6 +1282,15 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
   }
 
   function buildVerticalStage(prevId, nextId) {
+    const nextName = nextChapterName();
+    els.pullHint = nextId
+      ? h(
+          'div.rd-pull-hint',
+          null,
+          (els.pullText = h('p.rd-pull-text', null, W.reader.pullNext(nextName))),
+          h('div.rd-pull-track', null, (els.pullFill = h('div.rd-pull-fill'))),
+        )
+      : null;
     const list = h(
       'div.rd-vertical',
       {
@@ -988,16 +1311,20 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
             ? h('button.btn', { type: 'button', onclick: () => goChapter(prevId) }, W.reader.prevChapter)
             : null,
           nextId
-            ? h('button.btn.primary', { type: 'button', onclick: () => goChapter(nextId, true) }, W.reader.nextChapter)
+            ? h(
+                'button.btn.primary',
+                { type: 'button', onclick: () => goChapter(nextId, { markCurrentRead: true, fromStart: true }) },
+                W.reader.nextChapter,
+              )
             : h('a.btn', { href: LINKS.read(data.manga.id, workId()), 'data-link': '' }, W.reader.backChapters),
         ),
+        els.pullHint,
       ),
     );
     els.stage.append(list);
   }
 
   function buildPagedStage() {
-    const zoomedViewport = () => (window.visualViewport?.scale ?? 1) > 1.05;
     const isRtl = () => mode === 'rtl' || mode === 'spread';
     els.single = h('div.rd-single', {
       ondblclick: (e) => {
@@ -1117,25 +1444,29 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
   }
 
   function updateVerticalPage() {
-    if (!els.stage || !pages.length) return;
+    if (mode !== 'vertical' || !els.stage || !pages.length) return;
     const nodes = els.stage.querySelectorAll('.rd-page');
     if (!nodes.length) return;
-    const pivot = window.innerHeight * 0.45;
     let picked = currentPage;
-    let bestDist = Infinity;
-    for (const node of nodes) {
-      const r = node.getBoundingClientRect();
-      if (r.height <= 0) continue;
-      const idx = Number(node.dataset.page);
-      if (r.top <= pivot && r.bottom >= pivot) {
-        picked = idx;
-        bestDist = 0;
-        break;
-      }
-      const dist = r.top > pivot ? r.top - pivot : pivot - r.bottom;
-      if (dist < bestDist) {
-        bestDist = dist;
-        picked = idx;
+    if (window.scrollY <= 2) {
+      picked = 0;
+    } else {
+      const pivot = window.innerHeight * 0.3;
+      let bestDist = Infinity;
+      for (const node of nodes) {
+        const r = node.getBoundingClientRect();
+        if (r.height <= 0) continue;
+        const idx = Number(node.dataset.page);
+        if (r.top <= pivot && r.bottom >= pivot) {
+          picked = idx;
+          bestDist = 0;
+          break;
+        }
+        const dist = r.top > pivot ? r.top - pivot : pivot - r.bottom;
+        if (dist < bestDist) {
+          bestDist = dist;
+          picked = idx;
+        }
       }
     }
     if (picked !== currentPage) {
@@ -1151,7 +1482,7 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
     currentPage = Math.max(0, Math.min(pages.length - 1, idx));
     if (mode === 'vertical') {
       if (currentPage === 0) {
-        window.scrollTo(0, 0);
+        window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
       } else {
         const target = els.stage?.querySelector(`.rd-page[data-page="${currentPage}"]`);
         target?.scrollIntoView({ behavior: 'auto', block: 'start' });
@@ -1176,8 +1507,7 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
       }
       if (nextSpread >= spreads.length) {
         if (data.next_chapter_id) {
-          saveProgressNow(true, false);
-          goChapter(data.next_chapter_id);
+          goChapter(data.next_chapter_id, { markCurrentRead: true, fromStart: true });
         } else {
           toggleHud(true);
         }
@@ -1193,8 +1523,7 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
     }
     if (next >= pages.length) {
       if (data.next_chapter_id) {
-        saveProgressNow(true, false);
-        goChapter(data.next_chapter_id);
+        goChapter(data.next_chapter_id, { markCurrentRead: true, fromStart: true });
       } else {
         toggleHud(true);
       }
@@ -1311,8 +1640,15 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
             if (mode === value) return;
             mode = value;
             setModeFor(prefs, data.manga.id, value);
-            draw();
-            if (mode === 'vertical') requestAnimationFrame(() => jumpToPage(currentPage, false));
+            if (mode === 'vertical') {
+              userScrolled = false;
+              draw();
+              mountVerticalPosition(false);
+            } else {
+              draw();
+              window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+              setReady(true);
+            }
           },
         },
         label,
@@ -1584,7 +1920,7 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
     }
     if (e.key === ']') {
       e.preventDefault();
-      goChapter(data.next_chapter_id);
+      goChapter(data.next_chapter_id, { fromStart: true });
       return;
     }
     if (mode !== 'vertical') {

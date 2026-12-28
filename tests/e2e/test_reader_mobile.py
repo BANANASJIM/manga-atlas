@@ -220,11 +220,13 @@ def test_updates_batch_download_spread_zoom_source_switch_and_status(
 
 
 def test_vertical_next_chapter_resets_scroll_to_page_one(page: Page, fake: Fake) -> None:
-    """Advancing from the bottom of a vertical-scroll chapter (with prefetch) starts on page 1."""
+    """Advancing from bottom of vertical chapter starts on p.1 even if next had stale progress;
+    direct open still resumes saved page without +1 overshoot."""
+    # Pre-pollute chapter 2 with a non-zero last_page_read to prove sequential next starts at p.1.
+    fake.chapter_state[51012] = {"page": 2, "is_read": False}
     page.set_viewport_size(MOBILE)
     page.goto("/read/5101/51011?work=101")
     expect(page.locator(".rd-vertical .rd-img")).to_have_count(3)
-    # Wait for images to load so the vertical stage is tall, then scroll to the bottom end-nav.
     page.wait_for_function(
         "Array.from(document.querySelectorAll('.rd-vertical .rd-img')).every(i => i.complete)"
     )
@@ -243,3 +245,167 @@ def test_vertical_next_chapter_resets_scroll_to_page_one(page: Page, fake: Fake)
     assert fake.chapter_state[51011]["is_read"] is True
     assert fake.chapter_state[51012]["page"] == 0
     assert fake.chapter_state[51012]["is_read"] is False
+
+    # Direct open of an unfinished chapter with saved page 1 resumes at 2 / 3 (no overshoot).
+    fake.chapter_state[51012] = {"page": 1, "is_read": False}
+    page.goto("/read/5101/51012?work=101")
+    expect(page.locator(".rd-vertical .rd-img")).to_have_count(3)
+    page.wait_for_function(
+        "Array.from(document.querySelectorAll('.rd-vertical .rd-img')).every(i => i.complete)"
+    )
+    page.wait_for_timeout(200)
+    expect(page.locator(".rd-page-num")).to_have_text("2 / 3")
+
+
+def test_vertical_pull_and_wheel_overscroll_advances_chapter(page: Page, fake: Fake) -> None:
+    """Pulling up past bottom on mobile touch or overscrolling wheel opens next chapter at p.1,
+    while rejecting mid-page swipes, pull cancellations, pinch, horizontal swipes & inertia."""
+    page.set_viewport_size(MOBILE)
+    page.goto("/read/5101/51011?work=101")
+    expect(page.locator(".rd-vertical .rd-img")).to_have_count(3)
+    page.wait_for_function(
+        "Array.from(document.querySelectorAll('.rd-vertical .rd-img')).every(i => i.complete)"
+    )
+
+    # 1. Single swipe starting above bottom does NOT trigger next chapter even if it crosses bottom.
+    page.evaluate(
+        "window.scrollTo(0, document.documentElement.scrollHeight - window.innerHeight - 80)"
+    )
+    page.evaluate("""() => {
+      const mk = (type, x, y) => {
+        const t = new Touch({ identifier: 10, target: document.body, clientX: x, clientY: y });
+        return new TouchEvent(type, {
+          bubbles: true, cancelable: true,
+          touches: type === 'touchend' ? [] : [t], changedTouches: [t],
+        });
+      };
+      document.body.dispatchEvent(mk('touchstart', 180, 560));
+      window.scrollTo(0, document.documentElement.scrollHeight);
+      document.body.dispatchEvent(mk('touchmove', 180, 420));
+      document.body.dispatchEvent(mk('touchend', 180, 420));
+    }""")
+    expect(page.locator(".rd-ch")).to_have_text("第1话")
+
+    page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
+    expect(page.locator(".rd-page-num")).to_have_text("3 / 3")
+    expect(page.locator(".rd-pull-text")).to_contain_text("继续下滑进入下一话")
+
+    # 2. Pull >= threshold shows ready prompt, then dragging back down cancels & resets fill.
+    page.evaluate("""() => {
+      const mk = (type, x, y, id = 11) => {
+        const t = new Touch({ identifier: id, target: document.body, clientX: x, clientY: y });
+        return new TouchEvent(type, {
+          bubbles: true, cancelable: true,
+          touches: type === 'touchend' || type === 'touchcancel' ? [] : [t], changedTouches: [t],
+        });
+      };
+      document.body.dispatchEvent(mk('touchstart', 180, 520));
+      document.body.dispatchEvent(mk('touchmove', 180, 410));
+    }""")
+    expect(page.locator(".rd-pull-hint")).to_have_class(re.compile(r"\bready\b"))
+    expect(page.locator(".rd-pull-text")).to_contain_text("松手进入下一话")
+    page.evaluate("""() => {
+      const mk = (type, x, y, id = 11) => {
+        const t = new Touch({ identifier: id, target: document.body, clientX: x, clientY: y });
+        return new TouchEvent(type, {
+          bubbles: true, cancelable: true,
+          touches: type === 'touchend' ? [] : [t], changedTouches: [t],
+        });
+      };
+      document.body.dispatchEvent(mk('touchmove', 180, 515));
+      document.body.dispatchEvent(mk('touchend', 180, 515));
+    }""")
+    expect(page.locator(".rd-ch")).to_have_text("第1话")
+    expect(page.locator(".rd-pull-hint")).not_to_have_class(re.compile(r"\bready\b"))
+
+    # 3. Adding a second finger mid-pull (pinch) resets the pull indicator.
+    page.evaluate("""() => {
+      const mkT = (id, x, y) => new Touch({
+        identifier: id, target: document.body, clientX: x, clientY: y,
+      });
+      const fire = (type, ts, ch) => document.body.dispatchEvent(
+        new TouchEvent(type, { bubbles: true, touches: ts, changedTouches: ch })
+      );
+      const t1 = mkT(12, 180, 520);
+      const t1m = mkT(12, 180, 420);
+      const t2 = mkT(13, 240, 460);
+      fire('touchstart', [t1], [t1]);
+      fire('touchmove', [t1m], [t1m]);
+      fire('touchstart', [t1m, t2], [t2]);
+    }""")
+    expect(page.locator(".rd-pull-hint")).not_to_have_class(re.compile(r"\bready\b"))
+
+    # 4. Horizontal swipe & touchcancel do not advance.
+    page.evaluate("""() => {
+      const mk = (type, x, y, id) => {
+        const t = new Touch({ identifier: id, target: document.body, clientX: x, clientY: y });
+        return new TouchEvent(type, {
+          bubbles: true, cancelable: true,
+          touches: type === 'touchend' || type === 'touchcancel' ? [] : [t], changedTouches: [t],
+        });
+      };
+      document.body.dispatchEvent(mk('touchstart', 180, 520, 14));
+      document.body.dispatchEvent(mk('touchmove', 320, 420, 14));
+      document.body.dispatchEvent(mk('touchend', 320, 420, 14));
+      document.body.dispatchEvent(mk('touchstart', 180, 520, 15));
+      document.body.dispatchEvent(mk('touchmove', 180, 410, 15));
+      document.body.dispatchEvent(mk('touchcancel', 180, 410, 15));
+    }""")
+    expect(page.locator(".rd-ch")).to_have_text("第1话")
+
+    # 5. Deliberate pull starting at bottom advances to chapter 2 at page 1 (scrollY == 0).
+    with page.expect_response("**/api/reader/chapter/51012/progress"):
+        page.evaluate("""() => {
+          const mk = (type, y) => {
+            const t = new Touch({
+              identifier: 16, target: document.body, clientX: 180, clientY: y,
+            });
+            return new TouchEvent(type, {
+              bubbles: true, cancelable: true,
+              touches: type === 'touchend' ? [] : [t], changedTouches: [t],
+            });
+          };
+          document.body.dispatchEvent(mk('touchstart', 520));
+          document.body.dispatchEvent(mk('touchmove', 410));
+          document.body.dispatchEvent(mk('touchend', 410));
+        }""")
+    page.wait_for_url("**/read/5101/51012?work=101")
+    expect(page.locator(".rd-ch")).to_have_text("第2话")
+    page.wait_for_timeout(150)
+    assert page.evaluate("window.scrollY") == 0
+    expect(page.locator(".rd-page-num")).to_have_text("1 / 3")
+    assert fake.chapter_state[51011]["is_read"] is True
+    assert fake.chapter_state[51012]["is_read"] is False
+
+    # 6. Continuous trackpad-like wheel stream across bottom arrival does NOT auto-advance.
+    page.wait_for_function(
+        "Array.from(document.querySelectorAll('.rd-vertical .rd-img')).every(i => i.complete)"
+    )
+    page.mouse.move(180, 400)
+    page.mouse.wheel(0, 40)
+    page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
+    expect(page.locator(".rd-page-num")).to_have_text("3 / 3")
+    for _ in range(8):
+        page.wait_for_timeout(45)
+        page.mouse.wheel(0, 60)
+    expect(page.locator(".rd-ch")).to_have_text("第2话")
+
+    # 7. After pausing, deliberate downward wheel advances to ch 3 AND absorbs trailing momentum.
+    page.wait_for_timeout(380)
+    with page.expect_response("**/api/reader/chapter/51013/progress"):
+        for _ in range(3):
+            page.mouse.wheel(0, 100)
+        # Trailing momentum ticks immediately after crossing threshold must not scroll ch 3 down.
+        page.wait_for_timeout(20)
+        page.mouse.wheel(0, 100)
+        page.wait_for_timeout(20)
+        page.mouse.wheel(0, 100)
+    page.wait_for_url("**/read/5101/51013?work=101")
+    expect(page.locator(".rd-ch")).to_have_text("第3话")
+    page.wait_for_timeout(150)
+    assert page.evaluate("window.scrollY") == 0
+    expect(page.locator(".rd-page-num")).to_have_text("1 / 3")
+    assert fake.chapter_state[51012]["is_read"] is True
+    assert fake.chapter_state[51013]["is_read"] is False
+    # Final chapter has no pull hint.
+    expect(page.locator(".rd-pull-hint")).to_have_count(0)

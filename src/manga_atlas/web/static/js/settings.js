@@ -72,6 +72,15 @@ export const NEW_TAB = { target: '_blank', rel: 'noopener' }; // attributes of a
 export const READER_PREFS_KEY = 'manga-atlas.reader';
 export const PROGRESS_SAVE_MS = 700;
 export const PRELOAD_AHEAD = 3;
+export const PULL_NEXT_TOUCH_PX = 84;
+export const PULL_NEXT_WHEEL_PX = 260;
+export const PULL_NEXT_WHEEL_GRACE_MS = 320;
+export const PULL_NEXT_WHEEL_GAP_MS = 160;
+export const PULL_NEXT_WHEEL_STEP_MAX = 120;
+export const PULL_NEXT_WHEEL_ABSORB_MAX_MS = 700;
+export const PULL_NEXT_RESET_MS = 900;
+export const PULL_BOTTOM_SLOP_PX = 28;
+export const PULL_EDGE_GUARD_PX = 24;
 export const UPDATES_POLL_MS = 2000;
 export const FAVORITE_STATUSES = ['reading', 'plan', 'done', 'hold'];
 

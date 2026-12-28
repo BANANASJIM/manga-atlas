@@ -3,6 +3,7 @@
 import * as api from './api.js';
 import { cover } from './cards.js';
 import { fill, h, icon, swap } from './dom.js';
+import { clearPrefetch } from './reader.js';
 import { LINKS, UPDATES_POLL_MS } from './settings.js';
 import { shell } from './shell.js';
 import { shortDate, W } from './words.js';
@@ -142,7 +143,7 @@ export function renderUpdates(root) {
         'div.empty',
         null,
         h('p.empty-title', null, msg),
-        h('button.btn', { type: 'button', onclick: load }, W.retry),
+        h('button.btn', { type: 'button', onclick: () => load(true) }, W.retry),
       ),
     );
   }
@@ -228,6 +229,7 @@ export function renderUpdates(root) {
               try {
                 await api.batchChapters([it.chapter_id], { is_read: true });
                 if (ctrl.signal.aborted) return;
+                clearPrefetch();
                 const live = items.find((x) => x.chapter_id === it.chapter_id);
                 if (live) live.is_read = true;
                 draw();
