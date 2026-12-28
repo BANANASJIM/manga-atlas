@@ -127,3 +127,93 @@ def test_mobile_viewport_navigation_filter_drawer_and_reader(page: Page, fake: F
     page.locator(".rd-ch-item button", has_text="第3话").click()
     page.wait_for_url("**/read/5101/51013?work=101")
     expect(page.locator(".rd-ch")).to_have_text("第3话")
+
+
+def test_updates_batch_download_spread_zoom_source_switch_and_status(
+    page: Page, fake: Fake
+) -> None:
+    # Work page: favorite status selector + in-app source search & manual bind.
+    page.goto("/work/101")
+    page.locator(".fav-toggle").click()
+    status_sel = page.locator("select.work-status")
+    expect(status_sel).to_be_visible()
+    with page.expect_response("**/api/favorites/101"):
+        status_sel.select_option("reading")
+    assert fake.favorite_statuses[101] == "reading"
+
+    page.locator("button.src-search-toggle").click()
+    expect(page.locator(".src-hit")).to_have_count(1)
+    page.locator(".src-hit button", has_text="绑定到此作").click()
+    expect(page.locator(".src-hit button", has_text="已绑定")).to_be_visible()
+
+    # Favorites status tabs filter accurately.
+    page.goto("/favorites")
+    page.locator('.status-tabs button[data-status="reading"]').click()
+    expect(page.locator('.hub-card[data-id="101"]')).to_be_visible()
+    page.locator('.status-tabs button[data-status="done"]').click()
+    expect(page.locator(".empty-sub")).to_have_text("当前状态暂无作品")
+
+    # Updates page shows library updates, polls refresh progress in place, and marks read.
+    fake.update_polls = [
+        {"is_running": True, "finished": 1, "total": 3},
+        {"is_running": False, "finished": 3, "total": 3},
+    ]
+    page.goto("/updates")
+    expect(page.locator(".hub-head h1")).to_have_text("追更动态")
+    first_card = page.locator(".hub-card.is-unread").first
+    expect(first_card).to_be_visible()
+    cid = first_card.get_attribute("data-chapter-id")
+    refresh_btn = page.locator(".hub-head button", has_text="检查更新")
+    refresh_btn.click()
+    expect(page.locator(".hub-head button", has_text="检查更新")).to_be_enabled(timeout=6000)
+    expect(page.locator(".hub-card").first).to_be_visible()
+    assert fake.update_refreshes == 1
+    target_card = page.locator(f'.hub-card[data-chapter-id="{cid}"]')
+    target_card.locator("button.hub-mark").click()
+    expect(target_card).to_have_class(re.compile(r"\bis-read\b"))
+
+    # Chapter index: batch mark read, bookmark, pre-cache download, and resume update.
+    page.goto("/read/5101?work=101")
+    ch2 = page.locator('.ch-item[data-chapter-id="51012"]')
+    ch2.locator('button[aria-label="标至此处已读"]').click()
+    expect(page.locator('.ch-item[data-chapter-id="51011"]')).to_have_class(re.compile(r"\bread\b"))
+    expect(ch2).to_have_class(re.compile(r"\bread\b"))
+    expect(page.locator(".ch-start")).to_contain_text("第3话")
+    ch2.locator('button[aria-label="加书签"]').click()
+    expect(ch2.locator('button[aria-label="已加书签"]')).to_be_visible()
+    with page.expect_response("**/api/reader/chapters/download"):
+        page.locator(".ch-actions button", has_text="缓存后").click()
+    expect(page.locator(".ch-actions button", has_text="已加入 1 话缓存")).to_be_disabled()
+    assert fake.downloads == [[51013]]
+
+    # Reader pro controls: spread mode, background theme, double-click zoom (no edge flip),
+    # reset pill / double-click exit, and in-reader source switch with uninitialized target.
+    fake.uninit_mangas.add(7777)
+    page.goto("/read/5101/51012?work=101")
+    page.locator('.rd-top button[aria-label="阅读设置"]').click()
+    page.locator(".rd-opt", has_text="日漫双页").click()
+    expect(page.locator(".reader")).to_have_class(re.compile(r"\bmode-spread\b"))
+    page.locator(".rd-opt", has_text="深灰").click()
+    expect(page.locator(".reader")).to_have_class(re.compile(r"\bbg-gray\b"))
+    page.locator(".rd-backdrop").click(position={"x": 20, "y": 120})
+    # Double-click near the left edge zooms without flipping pages, and a second double-click exits.
+    expect(page.locator(".rd-page-num")).to_have_text("1 / 3")
+    page.mouse.dblclick(40, 260)
+    expect(page.locator(".rd-single")).to_have_class(re.compile(r"\bzoomed\b"))
+    page.wait_for_timeout(300)
+    expect(page.locator(".rd-page-num")).to_have_text("1 / 3")
+    page.mouse.dblclick(40, 260)
+    expect(page.locator(".rd-single")).not_to_have_class(re.compile(r"\bzoomed\b"))
+    page.wait_for_timeout(300)
+    expect(page.locator(".rd-page-num")).to_have_text("1 / 3")
+    # Reset pill also exits zoom.
+    page.mouse.dblclick(300, 300)
+    expect(page.locator(".rd-zoom-tag")).to_be_visible()
+    page.locator(".rd-zoom-tag").click()
+    expect(page.locator(".rd-single")).not_to_have_class(re.compile(r"\bzoomed\b"))
+
+    # In-reader source switch refreshes the manually bound uninitialized manga and lands on ch 2.
+    page.locator('.rd-top button[aria-label="阅读设置"]').click()
+    page.locator(".rd-opts-wrap .rd-opt", has_text="中文源甲").click()
+    page.wait_for_url("**/read/7777/77772?work=101")
+    expect(page.locator(".rd-ch")).to_have_text("第2话")

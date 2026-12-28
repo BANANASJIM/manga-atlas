@@ -351,6 +351,49 @@ def test_reader_queries_mutations_and_scoped_images() -> None:
                     }
                 }
             )
+        if "RecentUpdates" in q:
+            return data(
+                {
+                    "chapters": {
+                        "nodes": [
+                            ch_node
+                            | {
+                                "isDownloaded": True,
+                                "fetchedAt": "1795222412",
+                                "manga": {
+                                    "id": 7,
+                                    "title": "终将成为你",
+                                    "sourceId": "z1",
+                                    "thumbnailUrl": "/api/v1/manga/7/thumbnail",
+                                    "inLibrary": True,
+                                },
+                            }
+                        ]
+                    }
+                }
+            )
+        if "UpdateChapters" in q:
+            return data({"updateChapters": {"chapters": [{"id": 91}]}})
+        if "EnqueueDownloads" in q:
+            return data({"enqueueChapterDownloads": {"downloadStatus": {"state": "STARTED"}}})
+        if "UpdateLibrary" in q:
+            return data(
+                {
+                    "updateLibrary": {
+                        "updateStatus": {
+                            "jobsInfo": {"isRunning": True, "finishedJobs": 1, "totalJobs": 4}
+                        }
+                    }
+                }
+            )
+        if "LibraryUpdateStatus" in q:
+            return data(
+                {
+                    "libraryUpdateStatus": {
+                        "jobsInfo": {"isRunning": False, "finishedJobs": 4, "totalJobs": 4}
+                    }
+                }
+            )
         raise AssertionError(f"unexpected query: {q}")
 
     c = SuwayomiClient(
@@ -372,11 +415,25 @@ def test_reader_queries_mutations_and_scoped_images() -> None:
         "id": 91,
         "patch": {"lastPageRead": 5, "isRead": True},
     }
+    run(c.batch_update_chapters([92, 91, 91], is_read=True, is_bookmarked=False))
+    assert calls[-1]["variables"]["input"] == {
+        "ids": [91, 92],
+        "patch": {"isRead": True, "isBookmarked": False},
+    }
+    run(c.enqueue_downloads([91, 92, 91]))
+    assert calls[-1]["variables"]["input"] == {"ids": [91, 92]}
     run(c.set_in_library(7, False))
     assert calls[-1]["variables"]["input"] == {"id": 7, "patch": {"inLibrary": False}}
 
     recent = run(c.recent_chapters(10))
     assert len(recent) == 1 and recent[0].manga_id == 7
+
+    updates = run(c.recent_updates(10))
+    assert len(updates) == 1 and updates[0].chapter.is_downloaded is True
+    trig = run(c.trigger_library_update())
+    assert (trig.is_running, trig.finished, trig.total) == (True, 1, 4)
+    st = run(c.library_update_status())
+    assert (st.is_running, st.finished, st.total) == (False, 4, 4)
 
     assert run(c.fetch_image("/api/v1/manga/7/thumbnail")) == (b"\xff\xd8\xff", "image/jpeg")
     assert run(c.fetch_image("/api/v1/manga/7/chapter/1/page/0")) == (b"\x89PNG", "image/png")

@@ -139,7 +139,11 @@ class Checker:
         ]
 
     def _usable(self, row: cache.Row | None, *, details: bool) -> cache.Row | None:
-        if row is None or not cache.is_fresh(row, self.settings, self.now()):
+        if row is None:
+            return None
+        if row.via == "manual":
+            return row  # manually bound by the user: never discarded by automatic checks
+        if not cache.is_fresh(row, self.settings, self.now()):
             return None
         if details and row.state == "maybe" and row.author_match is None:
             return None  # a short title never confirmed by its author: ask again on the work page
@@ -152,6 +156,7 @@ class Checker:
             row = self._usable(cache.get(con, names.work_id, source.id), details=details)
             if (
                 row is None
+                or row.via == "manual"
                 or not source.lang.startswith("zh")
                 or (row.state != "no" and not row.via)
             ):
@@ -250,6 +255,18 @@ class Checker:
                 else None
             )
             with state.connect(self.settings) as con:
+                existing = cache.get(con, names.work_id, source.id)
+                if not refresh and existing is not None and existing.via == "manual":
+                    return SourceResult(
+                        source,
+                        existing.state,
+                        query,
+                        existing.manga_id,
+                        existing.title,
+                        existing.author_match,
+                        cached=True,
+                        checked_at=existing.checked_at,
+                    )
                 cache.put(
                     con,
                     cache.Row(

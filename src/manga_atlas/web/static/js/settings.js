@@ -46,6 +46,9 @@ export const API = {
   favorites: '/api/favorites',
   history: '/api/history',
   historyItem: (mangaId) => `/api/history/${mangaId}`,
+  updates: '/api/updates',
+  updatesRefresh: '/api/updates/refresh',
+  updatesStatus: '/api/updates/status',
   work: (id) => `/api/work/${id}`,
   check: (id) => `/api/work/${id}/check`,
   favorite: (id) => `/api/favorites/${id}`,
@@ -58,6 +61,10 @@ export const API = {
     `/api/reader/chapter/${chapterId}/pages${workId != null ? `?work=${encodeURIComponent(workId)}` : ''}`,
   readerProgress: (chapterId) => `/api/reader/chapter/${chapterId}/progress`,
   readerLibrary: (mangaId) => `/api/reader/manga/${mangaId}/library`,
+  readerBatch: '/api/reader/chapters/batch',
+  readerDownload: '/api/reader/chapters/download',
+  readerSearch: '/api/reader/search',
+  readerBind: '/api/reader/bind',
 };
 
 export const NEW_TAB = { target: '_blank', rel: 'noopener' }; // attributes of a link out of the app
@@ -65,6 +72,8 @@ export const NEW_TAB = { target: '_blank', rel: 'noopener' }; // attributes of a
 export const READER_PREFS_KEY = 'manga-atlas.reader';
 export const PROGRESS_SAVE_MS = 700;
 export const PRELOAD_AHEAD = 3;
+export const UPDATES_POLL_MS = 2000;
+export const FAVORITE_STATUSES = ['reading', 'plan', 'done', 'hold'];
 
 export const LINKS = {
   bgmSubject: (id) => `https://bgm.tv/subject/${id}`,

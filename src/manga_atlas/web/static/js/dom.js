@@ -66,6 +66,10 @@ const ICONS = {
   trash: '<path d="M3.5 4.5h9M6 4.5V3h4v1.5M4.8 4.5l.6 8.5h5.2l.6-8.5"/>',
   close: '<path d="M4 4l8 8M12 4l-8 8"/>',
   bookmark: '<path d="M4.2 2.8h7.6v10.8L8 10.8l-3.8 2.8z"/>',
+  bell: '<path d="M8 2.4a3.6 3.6 0 0 0-3.6 3.6v2.3L3 10.6h10l-1.4-2.3V6A3.6 3.6 0 0 0 8 2.4z"/><path d="M6.6 12.2a1.5 1.5 0 0 0 2.8 0"/>',
+  download: '<path d="M8 2.6v7.2M5.2 7.2 8 10l2.8-2.8M3 12.6h10"/>',
+  checkAll: '<path d="M2.2 8.2 5 11l5.5-6M7.6 11l6.2-6"/>',
+  swap: '<path d="M3 5.5h9.5m-2.5-2.5 2.5 2.5-2.5 2.5M13 10.5H3.5M6 8l-2.5 2.5L6 13"/>',
 };
 
 export function icon(name) {

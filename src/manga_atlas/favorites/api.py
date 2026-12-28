@@ -6,6 +6,7 @@ import json
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel
 
 from manga_atlas.availability import state
 from manga_atlas.availability.service import Service, get_service
@@ -26,6 +27,10 @@ from manga_atlas.suwayomi import LibraryManga, SuwayomiError
 
 router = APIRouter()
 ServiceDep = Annotated[Service, Depends(get_service)]
+
+
+class FavoriteOptions(BaseModel):
+    status: str | None = None
 
 
 def _best_availability(
@@ -82,19 +87,26 @@ def _shelf_progress(entry: LibraryManga) -> dict[str, Any] | None:
     }
 
 
-def _read_favorite_rows(settings: Settings) -> list[tuple[int, str]]:
+def _read_favorite_rows(settings: Settings) -> tuple[list[tuple[int, str]], dict[int, str]]:
     con = _open_state_ro(settings)
     if con is None:
-        return []
+        return [], {}
     try:
         if not _has_table(con, "favorite"):
-            return []
-        return [
+            return [], {}
+        rows = [
             (int(wid), str(added))
             for wid, added in con.execute(
                 "SELECT work_id, added_at FROM favorite ORDER BY added_at DESC, work_id DESC"
             )
         ]
+        statuses: dict[int, str] = {}
+        if _has_table(con, "favorite_status"):
+            statuses = {
+                int(wid): str(st_name)
+                for wid, st_name in con.execute("SELECT work_id, status FROM favorite_status")
+            }
+        return rows, statuses
     finally:
         con.close()
 
@@ -103,7 +115,7 @@ def _read_favorite_rows(settings: Settings) -> list[tuple[int, str]]:
 async def list_favorites(request: Request, service: ServiceDep) -> dict[str, Any]:
     """Bangumi favorites (newest first) enriched with reading progress, plus Suwayomi shelf."""
     settings = _settings(request)
-    fav_rows = _read_favorite_rows(settings)
+    fav_rows, statuses = _read_favorite_rows(settings)
 
     try:
         h: Handle | None = open_catalog(settings)
@@ -132,6 +144,7 @@ async def list_favorites(request: Request, service: ServiceDep) -> dict[str, Any
                     {
                         **card,
                         "added_at": added_by_id.get(wid),
+                        "status": statuses.get(wid, state.DEFAULT_FAVORITE_STATUS),
                         "best_manga": best.get(wid),
                         "progress": prog.get(wid),
                     }
@@ -176,20 +189,33 @@ async def list_favorites(request: Request, service: ServiceDep) -> dict[str, Any
 
 
 @router.put("/api/favorites/{work_id}", status_code=204)
-def add(request: Request, work_id: int) -> None:
-    """Adding a favorite again keeps the time it was first added."""
+def add(request: Request, work_id: int, options: FavoriteOptions | None = None) -> None:
+    """Adding a favorite again keeps the time it was first added; optional status updates it."""
+    chosen = options.status if options is not None else None
+    if chosen is not None and chosen not in state.FAVORITE_STATUSES:
+        raise HTTPException(
+            status_code=422,
+            detail=f"status: one of {', '.join(sorted(state.FAVORITE_STATUSES))}",
+        )
     settings = _settings(request)
     h = _catalog(settings)
     if h.con.execute("SELECT 1 FROM work WHERE id = ?", (work_id,)).fetchone() is None:
         raise HTTPException(status_code=404, detail="no such work")
     with state.connect(settings) as con:
         con.execute(
-            "INSERT OR IGNORE INTO favorite VALUES (?, ?)",
+            "INSERT OR IGNORE INTO favorite(work_id, added_at) VALUES (?, ?)",
             (work_id, state.to_text(state.utc_now())),
         )
+        if chosen is not None:
+            con.execute(
+                "INSERT INTO favorite_status(work_id, status) VALUES (?, ?)"
+                " ON CONFLICT(work_id) DO UPDATE SET status = excluded.status",
+                (work_id, chosen),
+            )
 
 
 @router.delete("/api/favorites/{work_id}", status_code=204)
 def remove(request: Request, work_id: int) -> None:
     with state.connect(_settings(request)) as con:
         con.execute("DELETE FROM favorite WHERE work_id = ?", (work_id,))
+        con.execute("DELETE FROM favorite_status WHERE work_id = ?", (work_id,))

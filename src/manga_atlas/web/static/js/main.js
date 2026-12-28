@@ -11,6 +11,7 @@ import { initShell, shell } from './shell.js';
 import { applyCommit, emptyState } from './state.js';
 import { onStatus, startPolling } from './status.js';
 import { rememberPerson } from './store.js';
+import { renderUpdates } from './updates.js';
 import { renderWork } from './work.js';
 
 const WORK_PATH = /^\/work\/(\d+)\/?$/;
@@ -29,6 +30,7 @@ function render(loc, hstate, opts) {
   if (rc) page = renderReaderChapter(shell.app, Number(rc[1]), Number(rc[2]), loc);
   else if (rm) page = renderReaderIndex(shell.app, Number(rm[1]), loc);
   else if (wm) page = renderWork(shell.app, Number(wm[1]), hstate);
+  else if (path === '/updates' || path === '/updates/') page = renderUpdates(shell.app);
   else if (path === '/favorites' || path === '/favorites/') page = renderFavorites(shell.app);
   else if (path === '/history' || path === '/history/') page = renderHistory(shell.app);
   else if (path === '/') page = renderBrowse(shell.app, loc, hstate, opts);

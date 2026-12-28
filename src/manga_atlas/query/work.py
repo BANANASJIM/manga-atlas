@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from manga_atlas.availability import state as app_state
 from manga_atlas.build.schema import (
     CREATOR_ROLES,
     RELATION_LABELS,
@@ -102,8 +103,23 @@ def work(h: Handle, settings: Settings, work_id: int) -> dict[str, Any] | None:
     ]
     out["availability"], out["readable"] = _availability(h, settings, work_id)
     out["favorite"] = work_id in favorite_ids(h, [work_id])
+    out["favorite_status"] = _favorite_status(h, work_id) if out["favorite"] else None
     out["progress"] = _progress(h, work_id)
     return out
+
+
+def _favorite_status(h: Handle, work_id: int) -> str:
+    if not h.state:
+        return app_state.DEFAULT_FAVORITE_STATUS
+    has_table = h.con.execute(
+        "SELECT 1 FROM st.sqlite_master WHERE type = 'table' AND name = 'favorite_status'"
+    ).fetchone()
+    if has_table is None:
+        return app_state.DEFAULT_FAVORITE_STATUS
+    row = h.con.execute(
+        "SELECT status FROM st.favorite_status WHERE work_id = ?", (work_id,)
+    ).fetchone()
+    return str(row[0]) if row is not None and row[0] else app_state.DEFAULT_FAVORITE_STATUS
 
 
 def _progress(h: Handle, work_id: int) -> dict[str, Any] | None:

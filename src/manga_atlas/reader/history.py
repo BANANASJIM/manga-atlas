@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from collections.abc import Iterable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from manga_atlas.availability import state
@@ -396,6 +396,95 @@ async def list_history(
                 "cover": cover,
                 "favorite": bool(in_catalog and wid in favs),
                 "in_library": bool(it.get("in_library", False)),
+            }
+        )
+    return out
+
+
+def alt_sources_for_work(
+    settings: Settings, work_id: int | None, *, exclude_manga_id: int | None = None
+) -> list[dict[str, Any]]:
+    """Other fresh (or manually bound) readable sources cached for `work_id`."""
+    if work_id is None:
+        return []
+    con = _open_state_ro(settings)
+    if con is None:
+        return []
+    cutoff = state.to_text(state.utc_now() - timedelta(days=settings.cache_hit_ttl_days))
+    try:
+        if not _has_table(con, "availability"):
+            return []
+        rows = con.execute(
+            "SELECT source_id, state, manga_id, title FROM availability"
+            " WHERE work_id = ? AND state IN ('yes', 'maybe') AND manga_id IS NOT NULL"
+            "   AND (via = 'manual' OR checked_at >= ?)",
+            (work_id, cutoff),
+        ).fetchall()
+    finally:
+        con.close()
+    enabled = {s.id for s in settings.enabled_sources}
+    order = {s.id: i for i, s in enumerate(settings.sources)}
+    names = source_names(settings)
+    out: list[dict[str, Any]] = []
+    for src, st_name, mid, title in rows:
+        sid = str(src)
+        if sid not in enabled:
+            continue
+        if exclude_manga_id is not None and int(mid) == exclude_manga_id:
+            continue
+        out.append(
+            {
+                "source_id": sid,
+                "source_name": names.get(sid, sid),
+                "manga_id": int(mid),
+                "state": str(st_name),
+                "title": str(title or ""),
+            }
+        )
+    out.sort(key=lambda r: (0 if r["state"] == "yes" else 1, order.get(r["source_id"], len(order))))
+    return out
+
+
+async def list_updates(
+    settings: Settings, client: SuwayomiAPI, limit: int | None = None
+) -> list[dict[str, Any]]:
+    """Recent chapters of Suwayomi library manga, enriched with Bangumi metadata."""
+    cap = limit or settings.reader_updates_limit
+    raw = await client.recent_updates(limit=cap)
+    if not raw:
+        return []
+    mapped = manga_work_map(settings, [r.manga_id for r in raw])
+    titles = _catalog_titles(settings, mapped.values())
+    _, _, favs = _read_local_and_dismissed(settings)
+    names = source_names(settings)
+    out: list[dict[str, Any]] = []
+    for rec in raw:
+        wid = mapped.get(rec.manga_id)
+        work_title = titles.get(wid, "") if wid is not None else ""
+        in_cat = bool(work_title) and wid is not None
+        ch = rec.chapter
+        ts = epoch_to_iso(ch.upload_date)
+        out.append(
+            {
+                "chapter_id": ch.id,
+                "chapter_name": ch.name,
+                "chapter_number": ch.chapter_number if ch.chapter_number >= 0 else None,
+                "manga_id": rec.manga_id,
+                "work_id": wid if in_cat else None,
+                "title": work_title or rec.manga_title or f"#{rec.manga_id}",
+                "manga_title": rec.manga_title,
+                "source_id": rec.source_id,
+                "source_name": names.get(rec.source_id, rec.source_id),
+                "cover": f"/cover/{wid}"
+                if in_cat
+                else f"/api/reader/manga/{rec.manga_id}/thumbnail",
+                "is_read": ch.is_read,
+                "is_bookmarked": ch.is_bookmarked,
+                "is_downloaded": ch.is_downloaded,
+                "last_page_read": max(0, ch.last_page_read),
+                "page_count": ch.page_count if ch.page_count >= 0 else 0,
+                "upload_date": ts,
+                "favorite": bool(in_cat and wid in favs),
             }
         )
     return out

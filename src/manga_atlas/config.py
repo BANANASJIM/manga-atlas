@@ -160,6 +160,11 @@ class Settings:
     check_parallel_works: int = 3  # works a page check runs at once (work pages wait behind them)
     library_sync_ttl_s: float = 60.0
     reader_history_limit: int = 100
+    reader_updates_limit: int = 100
+    reader_download_batch: int = 5
+    reader_download_max: int = 50
+    reader_batch_max: int = 500
+    reader_search_limit: int = 12
     reader_page_timeout_s: float = 20.0
 
     def __post_init__(self) -> None:

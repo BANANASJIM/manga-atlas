@@ -217,11 +217,14 @@ def test_favorites_skips_missing_catalog_work_and_older_state_db(
     con.commit()
     con.close()
 
-    assert client.get("/api/work/101").json()["progress"] is None
+    work_row = client.get("/api/work/101").json()
+    assert work_row["progress"] is None
+    assert work_row["favorite_status"] == "plan"
     assert client.get("/api/history").json()["items"] == []
     hub = client.get("/api/favorites")
     assert hub.status_code == 200
     assert [it["id"] for it in hub.json()["favorites"]] == [101]
+    assert hub.json()["favorites"][0]["status"] == "plan"
 
 
 def test_progress_sync_history_merge_and_dismiss(
@@ -330,8 +333,224 @@ def test_library_toggle_and_unified_favorites_hub(
     hub = client.get("/api/favorites").json()
     assert len(hub["favorites"]) == 1
     assert hub["favorites"][0]["id"] == 101
+    assert hub["favorites"][0]["status"] == "plan"
     assert hub["favorites"][0]["best_manga"]["manga_id"] == 51
     assert len(hub["library"]) == 1
     assert hub["library"][0]["manga_id"] == 88
     assert hub["library"][0]["unread_count"] == 12
     assert hub["library"][0]["progress"]["chapter_id"] == 3001
+
+    # Update favorite tracking status without touching added_at, reject invalid status.
+    assert (
+        client.put("/api/favorites/101", json={"status": "reading"}, headers=HEADERS).status_code
+        == 204
+    )
+    assert client.get("/api/work/101").json()["favorite_status"] == "reading"
+    assert client.get("/api/favorites").json()["favorites"][0]["status"] == "reading"
+    assert (
+        client.put("/api/favorites/101", json={"status": "bogus"}, headers=HEADERS).status_code
+        == 422
+    )
+    assert client.delete("/api/favorites/101", headers=HEADERS).status_code == 204
+    assert client.get("/api/work/101").json()["favorite_status"] is None
+
+
+def test_updates_batch_download_source_search_and_bind(
+    client: TestClient, settings: Settings, fake: FakeSuwayomi
+) -> None:
+    from tests.suwayomi_support import manga
+
+    from manga_atlas.suwayomi import LibraryUpdateStatus
+
+    ch_new = _ch(1003, 51, 3, "第3话", is_read=False, last_page=0, pages=22)
+    fake.updates = [
+        RecentRead(
+            chapter=ch_new,
+            manga_id=51,
+            manga_title="终将成为你",
+            source_id="z1",
+            in_library=True,
+            thumbnail_url="/api/v1/manga/51/thumbnail",
+        )
+    ]
+    fake.update_status = LibraryUpdateStatus(is_running=True, finished=1, total=3)
+
+    # All new write endpoints enforce X-Atlas: 1.
+    assert client.post("/api/updates/refresh").status_code == 403
+    assert (
+        client.put(
+            "/api/reader/chapters/batch", json={"chapter_ids": [1001], "is_read": True}
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post("/api/reader/chapters/download", json={"chapter_ids": [1001]}).status_code
+        == 403
+    )
+    assert client.post("/api/reader/search", json={"query": "终将成为你"}).status_code == 403
+    assert (
+        client.put(
+            "/api/reader/bind",
+            json={"work_id": 101, "source_id": "z2", "manga_id": 62, "title": "终将成为你"},
+        ).status_code
+        == 403
+    )
+
+    up = client.get("/api/updates")
+    assert up.status_code == 200
+    assert up.json()["items"][0]["chapter_id"] == 1003
+    assert up.json()["status"] == {"is_running": True, "finished": 1, "total": 3}
+
+    ref = client.post("/api/updates/refresh", headers=HEADERS)
+    assert ref.status_code == 200 and ref.json()["status"] == {
+        "is_running": True,
+        "finished": 1,
+        "total": 3,
+    }
+    assert client.get("/api/updates/status").json()["status"] == {
+        "is_running": True,
+        "finished": 1,
+        "total": 3,
+    }
+
+    # Batch mark read & bookmark + validation (including config-driven max limits).
+    b = client.put(
+        "/api/reader/chapters/batch",
+        json={"chapter_ids": [1001, 1002], "is_read": True, "is_bookmarked": True},
+        headers=HEADERS,
+    )
+    assert b.status_code == 200 and b.json() == {"ok": True, "count": 2}
+    assert fake.batch_updates == [([1001, 1002], {"isRead": True, "isBookmarked": True})]
+    assert (
+        client.put(
+            "/api/reader/chapters/batch",
+            json={"chapter_ids": [0], "is_read": True},
+            headers=HEADERS,
+        ).status_code
+        == 422
+    )
+    assert (
+        client.put(
+            "/api/reader/chapters/batch", json={"chapter_ids": [1001]}, headers=HEADERS
+        ).status_code
+        == 422
+    )
+    assert (
+        client.put(
+            "/api/reader/chapters/batch",
+            json={"chapter_ids": list(range(1, settings.reader_batch_max + 2)), "is_read": True},
+            headers=HEADERS,
+        ).status_code
+        == 422
+    )
+
+    # Enqueue chapter downloads.
+    dl = client.post(
+        "/api/reader/chapters/download", json={"chapter_ids": [1002, 1003, 1002]}, headers=HEADERS
+    )
+    assert dl.status_code == 200 and dl.json() == {"ok": True, "queued": 2}
+    assert fake.downloads == [[1002, 1003]]
+    assert (
+        client.post(
+            "/api/reader/chapters/download",
+            json={"chapter_ids": list(range(1, settings.reader_download_max + 2))},
+            headers=HEADERS,
+        ).status_code
+        == 422
+    )
+
+    # In-app source search and manual bind -> surfaces as alt_sources on reader manga.
+    fake.searches[("z2", "终将成为你")] = [manga(62, "终将成为你", source="z2", author="仲谷鳰")]
+    sr = client.post(
+        "/api/reader/search", json={"query": "终将成为你", "source_id": "z2"}, headers=HEADERS
+    )
+    assert sr.status_code == 200
+    assert sr.json()["results"][0]["manga_id"] == 62
+
+    bound = client.put(
+        "/api/reader/bind",
+        json={"work_id": 101, "source_id": "z2", "manga_id": 62, "title": "终将成为你"},
+        headers=HEADERS,
+    )
+    assert bound.status_code == 200
+    rm = client.get("/api/reader/manga/51?work=101").json()
+    assert rm["alt_sources"] == [
+        {
+            "source_id": "z2",
+            "source_name": "中二",
+            "manga_id": 62,
+            "state": "yes",
+            "title": "终将成为你",
+        }
+    ]
+
+
+def test_manual_bind_survives_recheck_alt_sources_ttl_resume_and_search_breaker(
+    client: TestClient, settings: Settings, fake: FakeSuwayomi
+) -> None:
+    import json
+
+    from manga_atlas.suwayomi import SourceFailure
+
+    # 1. Manual binding on a zh source survives a subsequent non-forced /api/work/101/check
+    #    even when live source search would return no hits.
+    assert (
+        client.put(
+            "/api/reader/bind",
+            json={"work_id": 101, "source_id": "z1", "manga_id": 51, "title": "终将成为你"},
+            headers=HEADERS,
+        ).status_code
+        == 200
+    )
+    stream = client.post("/api/work/101/check", json={"force": False}, headers=HEADERS)
+    assert stream.status_code == 200
+    lines = [json.loads(line) for line in stream.text.splitlines() if line.strip()]
+    z1_row = next(r for r in lines if r["source"] == "z1")
+    assert z1_row["state"] == "yes" and z1_row["manga_id"] == 51
+    assert not any(c.arg.startswith("z1:") for c in fake.of("search"))
+
+    # 2. Stale non-manual availability rows are excluded from alt_sources, while manual rows stay.
+    with state.connect(settings) as con:
+        con.execute(
+            "INSERT OR REPLACE INTO availability VALUES (?, ?, 'yes', ?, ?, 1, ?, 'title')",
+            (101, "z2", 62, "过期结果", "2020-01-01T00:00:00Z"),
+        )
+    assert client.get("/api/reader/manga/51?work=101").json()["alt_sources"] == []
+
+    with state.connect(settings) as con:
+        con.execute(
+            "UPDATE availability SET via = 'manual' WHERE work_id = 101 AND source_id = 'z2'"
+        )
+    alts = client.get("/api/reader/manga/51?work=101").json()["alt_sources"]
+    assert [a["manga_id"] for a in alts] == [62]
+
+    # 3. Batch mark-read advances resume_chapter_id past multiple read chapters even when local
+    #    history still has is_read=False on an earlier chapter.
+    client.put(
+        "/api/reader/chapter/1001/progress",
+        json={"manga_id": 51, "page": 3, "page_count": 20, "is_read": False, "work_id": 101},
+        headers=HEADERS,
+    )
+    assert (
+        client.put(
+            "/api/reader/chapters/batch",
+            json={"chapter_ids": [1001, 1002], "is_read": True},
+            headers=HEADERS,
+        ).status_code
+        == 200
+    )
+    assert client.get("/api/reader/manga/51?work=101").json()["resume_chapter_id"] == 1003
+
+    # 4. In-app source search uses the per-source circuit breaker.
+    fake.searches[("z2", "boom")] = SourceFailure("upstream down")
+    for _ in range(settings.breaker_failures):
+        resp = client.post(
+            "/api/reader/search", json={"query": "boom", "source_id": "z2"}, headers=HEADERS
+        )
+        assert resp.status_code == 200 and resp.json()["errors"]
+    calls_before = len(fake.of("search"))
+    cooled = client.post(
+        "/api/reader/search", json={"query": "boom", "source_id": "z2"}, headers=HEADERS
+    ).json()
+    assert len(fake.of("search")) == calls_before
+    assert cooled["errors"] and "冷却中" in cooled["errors"][0]["error"]

@@ -1,9 +1,9 @@
-// Favorites & Suwayomi shelf page (/favorites): one-stop hub to resume reading.
+// Favorites & Suwayomi shelf page (/favorites): status grouping + one-stop resume hub.
 
 import * as api from './api.js';
 import { badge, cover, metaLine } from './cards.js';
 import { h, icon, swap } from './dom.js';
-import { LINKS } from './settings.js';
+import { FAVORITE_STATUSES, LINKS } from './settings.js';
 import { shell } from './shell.js';
 import { setFavorite } from './store.js';
 import { relTime, shortDate, W } from './words.js';
@@ -20,6 +20,10 @@ function progressText(p) {
 
 export function renderFavorites(root) {
   const ctrl = new AbortController();
+  let favs = [];
+  let shelf = [];
+  let filterStatus = 'all';
+
   shell.setQuery('');
   shell.setSwitches(null);
   shell.setActiveTab('favorites');
@@ -43,7 +47,9 @@ export function renderFavorites(root) {
       return;
     }
     if (ctrl.signal.aborted) return;
-    draw(data.favorites || [], data.library || []);
+    favs = data.favorites || [];
+    shelf = data.library || [];
+    draw();
     window.scrollTo(0, 0);
   }
 
@@ -59,7 +65,16 @@ export function renderFavorites(root) {
     );
   }
 
-  function draw(favs, shelf) {
+  function statusCounts() {
+    const counts = { all: favs.length, reading: 0, plan: 0, done: 0, hold: 0 };
+    for (const it of favs) {
+      const st = FAVORITE_STATUSES.includes(it.status) ? it.status : 'plan';
+      counts[st] += 1;
+    }
+    return counts;
+  }
+
+  function draw() {
     if (!favs.length && !shelf.length) {
       swap(
         root,
@@ -81,6 +96,31 @@ export function renderFavorites(root) {
 
     const sections = [];
     if (favs.length) {
+      const counts = statusCounts();
+      const visible =
+        filterStatus === 'all'
+          ? favs
+          : favs.filter((it) => (FAVORITE_STATUSES.includes(it.status) ? it.status : 'plan') === filterStatus);
+      const pills = h(
+        'div.status-tabs',
+        { role: 'group', 'aria-label': W.work.statusLabel },
+        ['all', ...FAVORITE_STATUSES].map((st) =>
+          h(
+            `button.chip${filterStatus === st ? '.inc' : ''}`,
+            {
+              type: 'button',
+              'data-status': st,
+              'aria-pressed': String(filterStatus === st),
+              onclick: () => {
+                filterStatus = st;
+                draw();
+              },
+            },
+            W.favStatus[st],
+            h('span.n', null, counts[st]),
+          ),
+        ),
+      );
       sections.push(
         h(
           'section.hub-sec',
@@ -91,7 +131,10 @@ export function renderFavorites(root) {
             h('h2', null, W.favorites.myFavs, h('span.n', null, favs.length)),
             h('a.link-btn', { href: '/?fav=1&sort=fav', 'data-link': '' }, W.favorites.browseFavs),
           ),
-          h('ul.hub-list', null, favs.map(favItem)),
+          pills,
+          visible.length
+            ? h('ul.hub-list', null, visible.map(favItem))
+            : h('p.empty-sub', null, W.favorites.emptyFilter),
         ),
       );
     }
@@ -100,7 +143,12 @@ export function renderFavorites(root) {
         h(
           'section.hub-sec',
           { 'aria-label': W.favorites.shelf },
-          h('div.hub-sec-head', null, h('h2', null, W.favorites.shelf, h('span.n', null, shelf.length))),
+          h(
+            'div.hub-sec-head',
+            null,
+            h('h2', null, W.favorites.shelf, h('span.n', null, shelf.length)),
+            h('a.link-btn', { href: '/updates', 'data-link': '' }, W.favorites.goUpdates),
+          ),
           h('ul.hub-list', null, shelf.map(shelfItem)),
         ),
       );
@@ -128,6 +176,41 @@ export function renderFavorites(root) {
     const meta = [metaLine(it), it.added_at ? W.favorites.added(shortDate(it.added_at)) : '']
       .filter(Boolean)
       .join(` ${W.sep} `);
+    const currentStatus = FAVORITE_STATUSES.includes(it.status) ? it.status : 'plan';
+
+    const statusSelect = h(
+      'select.status-select',
+      {
+        'aria-label': W.work.statusLabel,
+        onchange: async (e) => {
+          const next = e.target.value;
+          const prev = it.status;
+          it.status = next;
+          try {
+            await api.favorite(it.id, true, next);
+            const targetMid = it.best_manga?.manga_id ?? it.progress?.manga_id;
+            if (next === 'reading' && targetMid != null) {
+              try {
+                await api.toggleLibrary(targetMid, true);
+                if (!ctrl.signal.aborted) {
+                  load();
+                  return;
+                }
+              } catch {
+                // Keep local status even if Suwayomi is unreachable.
+              }
+            }
+            if (!ctrl.signal.aborted) draw();
+          } catch {
+            it.status = prev;
+            if (!ctrl.signal.aborted) draw();
+          }
+        },
+      },
+      FAVORITE_STATUSES.map((st) =>
+        h('option', { value: st, selected: st === currentStatus }, W.favStatus[st]),
+      ),
+    );
 
     const li = h(
       'li.hub-card',
@@ -147,6 +230,7 @@ export function renderFavorites(root) {
       h(
         'div.hub-actions',
         null,
+        statusSelect,
         readHref ? h('a.btn.primary.hub-read', { href: readHref, 'data-link': '' }, readLabel) : null,
         h(
           'button.icon-btn.hub-del',
@@ -207,7 +291,7 @@ export function renderFavorites(root) {
     try {
       await api.favorite(workId, false);
       setFavorite(workId, false);
-      load();
+      if (!ctrl.signal.aborted) load();
     } catch {
       li.classList.remove('removing');
     }

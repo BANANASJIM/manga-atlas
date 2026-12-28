@@ -31,11 +31,13 @@ The interface is in Chinese.
   the same author). 只看能读 keeps the works some source is known to carry; 检查本页 checks a whole
   page of results.
 - **Built-in reader & mobile PWA**: open any readable source straight into its chapter list and
-  full-screen reader (vertical scroll, RTL manga, or LTR single-page), with swipe/tap navigation,
-  page preloading, mobile filter drawer and bottom tab bar. Suwayomi stays bound to `127.0.0.1`.
-- **Favorites & shelf (收藏与书架)** and **Reading history (阅读历史)**: track local favorites
-  (☆ or <kbd>F</kbd>), browse your Suwayomi library, and sync chapter/page progress back to Suwayomi
-  for one-tap resume.
+  full-screen reader (vertical scroll, RTL manga, LTR single-page, or RTL double-page spread with
+  wide-page detection), with per-manga mode memory, double-tap zoom, night background/brightness
+  dimmer, next-chapter preloading, batch mark-read, bookmarks, pre-download caching, source
+  switching and in-app source search. Suwayomi stays bound to `127.0.0.1`.
+- **Updates feed (追更动态)**, **Favorites & shelf (收藏与书架)** and **Reading history (阅读历史)**:
+  follow recent library chapter updates with one-tap refresh, group favorites by status
+  (`在追`/`想看`/`看完`/`搁置`), and sync chapter/page progress back to Suwayomi for one-tap resume.
 - **Organize your library (整理书架)**: file Suwayomi library entries into categories named after
   Bangumi tags. It shows a preview first, writes only when you press 应用, and never removes anything.
 - **Keyboard**: <kbd>/</kbd> search, <kbd>↑</kbd> <kbd>↓</kbd> pick a work, <kbd>Enter</kbd> open it,

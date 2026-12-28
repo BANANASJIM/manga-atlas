@@ -34,10 +34,10 @@ flowchart LR
 | `query` | 搜索、联想、作品页、封面 | 三个及以上字符用 FTS5 trigram，更短的用 `LIKE`；标签筛选用 `INTERSECT` / `NOT IN`；每次查询都计算分面计数。封面只从 Bangumi API 取一次，然后缓存。 |
 | `availability` + `match` | 在哪读 | 逐个搜索各个源，把前几条结果与作品的各个名称比对，并缓存答案（见下文）。 |
 | `suwayomi` | 所有对 Suwayomi 的访问 | GraphQL 与受限图片读取：搜索单个源、获取漫画与章节页图、同步阅读进度与书架状态、读取书架和分类。其他部分都不与 Suwayomi 通信。 |
-| `reader` | 内建阅读器与阅读历史 | 提供章节目录、页图受限代理、进度写回以及合并后的阅读历史（`state.db` + Suwayomi）。 |
+| `reader` | 内建阅读器、追更与历史 | 提供章节目录、页图受限光栅代理、书架追更流与刷新、批量标已读/书签、预缓存下载、站内搜源/绑定、进度写回以及合并后的阅读历史（`state.db` + Suwayomi）。 |
 | `library` | 整理书架 | 根据已包含的标签规划分类，只在被要求时才写入，而且只加不删。 |
-| `favorites` | 收藏与书架 | `state.db` 里的收藏表，以及聚合阅读进度与 Suwayomi 书架的 `/api/favorites`。 |
-| `web` | 界面 | 纯 ES 模块和 CSS，没有构建步骤。移动端友好的响应式单页应用（发现、作品、收藏、历史、内建阅读器）并附带 PWA manifest。 |
+| `favorites` | 收藏与书架 | `state.db` 里的收藏与状态表（`reading`/`plan`/`done`/`hold`），以及聚合阅读进度与 Suwayomi 书架的 `/api/favorites`。 |
+| `web` | 界面 | 纯 ES 模块和 CSS，没有构建步骤。移动端友好的响应式单页应用（发现、更新、作品、收藏、历史、内建阅读器）并附带 PWA manifest。 |
 
 ## 在哪读
 

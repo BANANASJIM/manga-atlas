@@ -6,6 +6,7 @@ import { collapse, extLink, fill, h, icon, interleave, plainClick, swap } from '
 import { navigate } from './router.js';
 import {
   ALIAS_SEARCH_MAX,
+  FAVORITE_STATUSES,
   LINKS,
   NEW_TAB,
   RELATION_VISIBLE,
@@ -60,6 +61,7 @@ export function renderWork(root, id, hstate) {
   let work = null;
   let status = null;
   let checkCtrl = null;
+  let searchCtrl = null;
 
   shell.setQuery('');
   shell.setSwitches(null);
@@ -87,6 +89,7 @@ export function renderWork(root, id, hstate) {
     cleanup() {
       ctrl.abort();
       checkCtrl?.abort();
+      searchCtrl?.abort();
       offStatus();
     },
   };
@@ -354,21 +357,48 @@ export function renderWork(root, id, hstate) {
     els.fav.classList.toggle('on', on);
     els.fav.title = W.fav.hint[s];
     fill(els.fav, h('span.mark', { 'aria-hidden': 'true' }, W.fav.mark[s]), W.fav.label[s]);
+    if (els.favStatus) {
+      els.favStatus.hidden = !on;
+      const st = FAVORITE_STATUSES.includes(work.favorite_status) ? work.favorite_status : 'plan';
+      els.favStatus.value = st;
+    }
   }
 
   // Shown at once, taken back if the server refuses.
   async function toggleFavorite() {
-    const show = (on) => {
+    const prevStatus = work.favorite_status;
+    const show = (on, st) => {
       work.favorite = on;
+      work.favorite_status = on ? st || 'plan' : null;
       setFavorite(id, on);
       paintFavorite();
     };
     const on = !work.favorite;
-    show(on);
+    show(on, on ? prevStatus || 'plan' : null);
     try {
       await api.favorite(id, on);
     } catch {
-      show(!on);
+      show(!on, prevStatus);
+    }
+  }
+
+  async function changeFavoriteStatus(next) {
+    const prev = work.favorite_status || 'plan';
+    work.favorite_status = next;
+    try {
+      await api.favorite(id, true, next);
+      if (next === 'reading') {
+        const list = [...rows.values()];
+        const best =
+          list.find((r) => r.state === 'yes' && r.manga_id != null) ||
+          list.find((r) => r.state === 'maybe' && r.manga_id != null);
+        if (best && status?.reachable !== false) {
+          api.toggleLibrary(best.manga_id, true).catch(() => {});
+        }
+      }
+    } catch {
+      work.favorite_status = prev;
+      paintFavorite();
     }
   }
 
@@ -436,9 +466,18 @@ export function renderWork(root, id, hstate) {
   function titleBlock() {
     const alts = altNames();
     els.fav = h('button.btn.fav-toggle', { type: 'button', onclick: toggleFavorite });
+    els.favStatus = h(
+      'select.status-select.work-status',
+      {
+        hidden: !work.favorite,
+        'aria-label': W.work.statusLabel,
+        onchange: (e) => changeFavoriteStatus(e.target.value),
+      },
+      FAVORITE_STATUSES.map((st) => h('option', { value: st }, W.favStatus[st])),
+    );
     paintFavorite();
     return [
-      h('div.work-head', null, h('h1.work-title', null, work.title), els.fav),
+      h('div.work-head', null, h('h1.work-title', null, work.title), h('div.work-fav-wrap', null, els.fav, els.favStatus)),
       alts.length ? h('p.aliases', { title: alts.join('\n') }, alts.join(` ${W.sep} `)) : null,
     ];
   }
@@ -548,6 +587,7 @@ export function renderWork(root, id, hstate) {
     els.time = h('time.where-time');
     els.recheck = h('button.link-btn.recheck', { type: 'button', onclick: () => runCheck(true) }, icon('refresh'), W.work.recheck);
     els.fallback = h('div.where-fallback');
+    els.inAppSearch = inAppSearchBlock();
     els.where = h(
       'aside.where',
       { 'aria-label': W.work.where },
@@ -555,8 +595,140 @@ export function renderWork(root, id, hstate) {
       els.resume,
       els.rows,
       els.fallback,
+      els.inAppSearch,
     );
     return els.where;
+  }
+
+  function inAppSearchBlock() {
+    const input = h('input.src-search-in', {
+      type: 'search',
+      value: work.title,
+      placeholder: W.work.searchPlaceholder,
+      'aria-label': W.work.searchInApp,
+    });
+    const list = h('div.src-search-results');
+    const runBtn = h('button.btn', { type: 'button' }, W.work.searchRun);
+    const panel = h(
+      'div.src-search-body',
+      { hidden: true },
+      h('div.src-search-bar', null, input, runBtn),
+      list,
+    );
+    const toggle = h(
+      'button.link-btn.src-search-toggle',
+      {
+        type: 'button',
+        'aria-expanded': 'false',
+        onclick: () => {
+          const open = panel.hidden;
+          panel.hidden = !open;
+          toggle.setAttribute('aria-expanded', String(open));
+          if (open) {
+            input.focus();
+            if (!list.childElementCount) doSearch();
+          }
+        },
+      },
+      icon('search'),
+      W.work.searchInApp,
+    );
+
+    async function doSearch() {
+      const q = input.value.trim();
+      if (!q) return;
+      searchCtrl?.abort();
+      const c = new AbortController();
+      searchCtrl = c;
+      runBtn.disabled = true;
+      fill(list, h('p.empty-sub', null, W.work.searchingSources));
+      try {
+        const res = await api.searchSources(q, null, c.signal);
+        if (ctrl.signal.aborted || c.signal.aborted || searchCtrl !== c) return;
+        const hits = res.results || [];
+        if (!hits.length) {
+          fill(list, h('p.empty-sub', null, W.work.searchEmpty));
+        } else {
+          fill(
+            list,
+            h(
+              'ul.src-search-list',
+              null,
+              hits.map((hit) => {
+                const bindBtn = h(
+                  'button.btn',
+                  {
+                    type: 'button',
+                    onclick: async () => {
+                      bindBtn.disabled = true;
+                      try {
+                        await api.bindSource({
+                          work_id: work.id,
+                          source_id: hit.source_id,
+                          manga_id: hit.manga_id,
+                          title: hit.title,
+                        });
+                        if (ctrl.signal.aborted) return;
+                        bindBtn.textContent = W.work.bound;
+                        addLine({
+                          source: hit.source_id,
+                          name: hit.source_name,
+                          state: 'yes',
+                          manga_id: hit.manga_id,
+                          title: hit.title,
+                          author_match: true,
+                          fresh: true,
+                        });
+                        paintRows();
+                        setReadable(work.id, 'yes');
+                      } catch {
+                        if (!ctrl.signal.aborted) bindBtn.disabled = false;
+                      }
+                    },
+                  },
+                  W.work.bind,
+                );
+                return h(
+                  'li.src-hit',
+                  null,
+                  h(
+                    'div.src-hit-body',
+                    null,
+                    h('span.src-hit-title', null, hit.title),
+                    h(
+                      'span.src-hit-meta',
+                      null,
+                      [hit.source_name, hit.author].filter(Boolean).join(` ${W.sep} `),
+                    ),
+                  ),
+                  h(
+                    'div.src-hit-actions',
+                    null,
+                    h('a.btn.primary', { href: LINKS.read(hit.manga_id, work.id), 'data-link': '' }, W.work.openReader),
+                    bindBtn,
+                  ),
+                );
+              }),
+            ),
+          );
+        }
+      } catch {
+        if (!ctrl.signal.aborted && !c.signal.aborted && searchCtrl === c) {
+          fill(list, h('p.empty-sub', null, W.failed));
+        }
+      } finally {
+        if (!ctrl.signal.aborted && searchCtrl === c) runBtn.disabled = false;
+      }
+    }
+
+    runBtn.addEventListener('click', doSearch);
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        doSearch();
+      }
+    });
+    return h('div.where-search', null, toggle, panel);
   }
 
   function relationsBlock() {

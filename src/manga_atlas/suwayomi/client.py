@@ -33,8 +33,8 @@ SAFE_IMAGE_TYPES = frozenset(
 
 _MANGA_FIELDS = "id title author artist sourceId"
 _CHAPTER_FIELDS = (
-    "id mangaId name chapterNumber sourceOrder uploadDate isRead lastPageRead lastReadAt"
-    " pageCount isBookmarked scanlator"
+    "id mangaId name chapterNumber sourceOrder uploadDate fetchedAt isRead lastPageRead lastReadAt"
+    " pageCount isBookmarked isDownloaded scanlator"
 )
 _SEARCH = (
     "mutation Search($input: FetchSourceMangaInput!) {"
@@ -67,6 +67,14 @@ _UPDATE_CHAPTER = (
     "mutation UpdateChapter($input: UpdateChapterInput!) {"
     " updateChapter(input: $input) { chapter { id } } }"
 )
+_UPDATE_CHAPTERS = (
+    "mutation UpdateChapters($input: UpdateChaptersInput!) {"
+    " updateChapters(input: $input) { chapters { id } } }"
+)
+_ENQUEUE_DOWNLOADS = (
+    "mutation EnqueueDownloads($input: EnqueueChapterDownloadsInput!) {"
+    " enqueueChapterDownloads(input: $input) { downloadStatus { state } } }"
+)
 _UPDATE_MANGA = (
     "mutation UpdateManga($input: UpdateMangaInput!) {"
     " updateManga(input: $input) { manga { id inLibrary } } }"
@@ -76,6 +84,20 @@ _RECENT_CHAPTERS = (
     ' chapters(orderBy: LAST_READ_AT, orderByType: DESC, filter: {lastReadAt: {greaterThan: "0"}},'
     f" first: $first) {{ nodes {{ {_CHAPTER_FIELDS}"
     " manga { id title sourceId thumbnailUrl inLibrary } } } }"
+)
+_RECENT_UPDATES = (
+    "query RecentUpdates($first: Int!) {"
+    " chapters(filter: {inLibrary: {equalTo: true}}, orderBy: UPLOAD_DATE, orderByType: DESC,"
+    f" first: $first) {{ nodes {{ {_CHAPTER_FIELDS}"
+    " manga { id title sourceId thumbnailUrl inLibrary } } } }"
+)
+_UPDATE_STATUS_FIELDS = "jobsInfo { isRunning finishedJobs totalJobs }"
+_TRIGGER_LIBRARY_UPDATE = (
+    "mutation UpdateLibrary { updateLibrary(input: {})"
+    f" {{ updateStatus {{ {_UPDATE_STATUS_FIELDS} }} }} }}"
+)
+_LIBRARY_UPDATE_STATUS = (
+    f"query LibraryUpdateStatus {{ libraryUpdateStatus {{ {_UPDATE_STATUS_FIELDS} }} }}"
 )
 _LIBRARY = (
     "query Library { mangas(condition: {inLibrary: true}) { nodes {"
@@ -157,6 +179,15 @@ class Chapter:
     page_count: int
     is_bookmarked: bool = False
     scanlator: str | None = None
+    is_downloaded: bool = False
+    fetched_at: int = 0
+
+
+@dataclass(frozen=True)
+class LibraryUpdateStatus:
+    is_running: bool
+    finished: int = 0
+    total: int = 0
 
 
 @dataclass(frozen=True)
@@ -260,9 +291,25 @@ class SuwayomiAPI(SourceAPI, Protocol):
         is_bookmarked: bool | None = None,
     ) -> None: ...
 
+    async def batch_update_chapters(
+        self,
+        chapter_ids: Iterable[int],
+        *,
+        is_read: bool | None = None,
+        is_bookmarked: bool | None = None,
+    ) -> None: ...
+
+    async def enqueue_downloads(self, chapter_ids: Iterable[int]) -> None: ...
+
     async def set_in_library(self, manga_id: int, in_library: bool) -> None: ...
 
     async def recent_chapters(self, limit: int = 50) -> list[RecentRead]: ...
+
+    async def recent_updates(self, limit: int = 100) -> list[RecentRead]: ...
+
+    async def trigger_library_update(self) -> LibraryUpdateStatus: ...
+
+    async def library_update_status(self) -> LibraryUpdateStatus: ...
 
     async def fetch_image(
         self, path: str, *, timeout: float | None = None
@@ -307,6 +354,17 @@ def _chapter(d: dict[str, Any]) -> Chapter:
         page_count=_as_int(d.get("pageCount"), -1),
         is_bookmarked=bool(d.get("isBookmarked")),
         scanlator=d.get("scanlator") or None,
+        is_downloaded=bool(d.get("isDownloaded")),
+        fetched_at=_as_int(d.get("fetchedAt"), 0),
+    )
+
+
+def _update_status(d: dict[str, Any]) -> LibraryUpdateStatus:
+    jobs = d.get("jobsInfo") or {}
+    return LibraryUpdateStatus(
+        is_running=bool(jobs.get("isRunning")),
+        finished=_as_int(jobs.get("finishedJobs"), 0),
+        total=_as_int(jobs.get("totalJobs"), 0),
     )
 
 
@@ -518,15 +576,35 @@ class SuwayomiClient:
         if patch:
             await self._call(_UPDATE_CHAPTER, {"input": {"id": chapter_id, "patch": patch}})
 
+    async def batch_update_chapters(
+        self,
+        chapter_ids: Iterable[int],
+        *,
+        is_read: bool | None = None,
+        is_bookmarked: bool | None = None,
+    ) -> None:
+        ids = sorted({int(cid) for cid in chapter_ids})
+        patch: dict[str, Any] = {}
+        if is_read is not None:
+            patch["isRead"] = is_read
+        if is_bookmarked is not None:
+            patch["isBookmarked"] = is_bookmarked
+        if ids and patch:
+            await self._call(_UPDATE_CHAPTERS, {"input": {"ids": ids, "patch": patch}})
+
+    async def enqueue_downloads(self, chapter_ids: Iterable[int]) -> None:
+        ids = list(dict.fromkeys(int(cid) for cid in chapter_ids))
+        if ids:
+            await self._call(_ENQUEUE_DOWNLOADS, {"input": {"ids": ids}})
+
     async def set_in_library(self, manga_id: int, in_library: bool) -> None:
         await self._call(
             _UPDATE_MANGA, {"input": {"id": manga_id, "patch": {"inLibrary": in_library}}}
         )
 
-    async def recent_chapters(self, limit: int = 50) -> list[RecentRead]:
-        data = await self._call(_RECENT_CHAPTERS, {"first": limit})
+    def _parse_recent(self, nodes: list[dict[str, Any]]) -> list[RecentRead]:
         out: list[RecentRead] = []
-        for node in data["chapters"]["nodes"]:
+        for node in nodes:
             m = node.get("manga") or {}
             if not m or m.get("id") is None:
                 continue
@@ -541,6 +619,22 @@ class SuwayomiClient:
                 )
             )
         return out
+
+    async def recent_chapters(self, limit: int = 50) -> list[RecentRead]:
+        data = await self._call(_RECENT_CHAPTERS, {"first": limit})
+        return self._parse_recent(data["chapters"]["nodes"])
+
+    async def recent_updates(self, limit: int = 100) -> list[RecentRead]:
+        data = await self._call(_RECENT_UPDATES, {"first": limit})
+        return self._parse_recent(data["chapters"]["nodes"])
+
+    async def trigger_library_update(self) -> LibraryUpdateStatus:
+        data = await self._call(_TRIGGER_LIBRARY_UPDATE)
+        return _update_status(data["updateLibrary"]["updateStatus"])
+
+    async def library_update_status(self) -> LibraryUpdateStatus:
+        data = await self._call(_LIBRARY_UPDATE_STATUS)
+        return _update_status(data["libraryUpdateStatus"])
 
     async def fetch_image(self, path: str, *, timeout: float | None = None) -> tuple[bytes, str]:
         """Fetch one manga thumbnail or chapter page raster image from Suwayomi."""

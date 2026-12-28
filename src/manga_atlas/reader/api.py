@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Sequence
 from functools import partial
 from typing import Annotated, Any
@@ -10,15 +11,18 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+from manga_atlas.availability import state
 from manga_atlas.availability.executor import BreakerOpen
 from manga_atlas.availability.service import Service, get_service
 from manga_atlas.config import Settings
 from manga_atlas.query.db import CatalogMissing, open_catalog
 from manga_atlas.query.search import favorite_ids
 from manga_atlas.reader.history import (
+    alt_sources_for_work,
     dismiss_history,
     epoch_to_iso,
     list_history,
+    list_updates,
     local_progress_for_manga,
     record_history,
     resolve_work_id,
@@ -28,6 +32,7 @@ from manga_atlas.suwayomi import (
     PAGE_PATH_RE,
     Chapter,
     GraphQLError,
+    LibraryUpdateStatus,
     MangaGone,
     ReaderManga,
     SourceFailure,
@@ -60,6 +65,28 @@ class LibraryToggleRequest(BaseModel):
     in_library: bool
 
 
+class BatchChaptersRequest(BaseModel):
+    chapter_ids: list[int] = Field(..., min_length=1)
+    is_read: bool | None = None
+    is_bookmarked: bool | None = None
+
+
+class DownloadChaptersRequest(BaseModel):
+    chapter_ids: list[int] = Field(..., min_length=1)
+
+
+class SourceSearchRequest(BaseModel):
+    query: str
+    source_id: str | None = None
+
+
+class BindSourceRequest(BaseModel):
+    work_id: int = Field(..., gt=0)
+    source_id: str = Field(..., min_length=1)
+    manga_id: int = Field(..., gt=0)
+    title: str = ""
+
+
 def _error(status: int, message: str) -> JSONResponse:
     return JSONResponse({"error": message}, status_code=status)
 
@@ -77,7 +104,17 @@ def _chapter_json(ch: Chapter) -> dict[str, Any]:
         "last_read_at": epoch_to_iso(ch.last_read_at),
         "page_count": ch.page_count if ch.page_count >= 0 else 0,
         "is_bookmarked": ch.is_bookmarked,
+        "is_downloaded": ch.is_downloaded,
+        "fetched_at": epoch_to_iso(ch.fetched_at),
         "scanlator": ch.scanlator,
+    }
+
+
+def _update_status_json(st: LibraryUpdateStatus) -> dict[str, Any]:
+    return {
+        "is_running": st.is_running,
+        "finished": st.finished,
+        "total": st.total,
     }
 
 
@@ -111,9 +148,12 @@ def _pick_resume(chapters: Sequence[Chapter], local_progress: dict[str, Any] | N
         idx = index_by_id.get(cid)
         if idx is None:
             return None
-        if not finished:
+        if not (finished or chapters[idx].is_read):
             return cid
-        return chapters[idx + 1].id if idx + 1 < len(chapters) else cid
+        for later in chapters[idx + 1 :]:
+            if not later.is_read:
+                return later.id
+        return chapters[-1].id
 
     local_at = str(local_progress.get("read_at") or "") if local_progress else ""
     recent = [ch for ch in chapters if ch.last_read_at > 0]
@@ -162,6 +202,11 @@ def _manga_payload(
         "chapters": [_chapter_json(ch) for ch in manga.chapters],
         "resume_chapter_id": _pick_resume(manga.chapters, progress),
         "progress": progress,
+        "alt_sources": alt_sources_for_work(
+            settings, work_info["id"] if work_info else None, exclude_manga_id=manga.id
+        ),
+        "download_batch": settings.reader_download_batch,
+        "batch_max": settings.reader_batch_max,
     }
 
 
@@ -348,3 +393,162 @@ def api_history_delete(manga_id: int, service: ServiceDep) -> None:
 @router.delete("/api/history", status_code=204)
 def api_history_clear(service: ServiceDep) -> None:
     dismiss_history(service.settings, None)
+
+
+@router.get("/api/updates", response_model=None)
+async def api_updates(service: ServiceDep) -> dict[str, Any] | JSONResponse:
+    try:
+        items, status = await asyncio.gather(
+            list_updates(service.settings, service.client),
+            service.client.library_update_status(),
+        )
+    except SuwayomiUnavailable as e:
+        return _error(503, str(e))
+    except GraphQLError as e:
+        return _error(502, str(e))
+    return {"items": items, "status": _update_status_json(status)}
+
+
+@router.post("/api/updates/refresh", response_model=None)
+async def api_updates_refresh(service: ServiceDep) -> dict[str, Any] | JSONResponse:
+    try:
+        status = await service.client.trigger_library_update()
+    except SuwayomiUnavailable as e:
+        return _error(503, str(e))
+    except GraphQLError as e:
+        return _error(502, str(e))
+    return {"status": _update_status_json(status)}
+
+
+@router.get("/api/updates/status", response_model=None)
+async def api_updates_status(service: ServiceDep) -> dict[str, Any] | JSONResponse:
+    try:
+        status = await service.client.library_update_status()
+    except SuwayomiUnavailable as e:
+        return _error(503, str(e))
+    except GraphQLError as e:
+        return _error(502, str(e))
+    return {"status": _update_status_json(status)}
+
+
+@router.put("/api/reader/chapters/batch", response_model=None)
+async def reader_batch_chapters(
+    body: BatchChaptersRequest, service: ServiceDep
+) -> dict[str, Any] | JSONResponse:
+    limit = service.settings.reader_batch_max
+    if len(body.chapter_ids) > limit:
+        return _error(422, f"send 1-{limit} chapter_ids")
+    if any(cid <= 0 for cid in body.chapter_ids):
+        return _error(422, "chapter_ids must be positive")
+    if body.is_read is None and body.is_bookmarked is None:
+        return _error(422, "nothing to update")
+    try:
+        await service.client.batch_update_chapters(
+            body.chapter_ids, is_read=body.is_read, is_bookmarked=body.is_bookmarked
+        )
+    except SuwayomiUnavailable as e:
+        return _error(503, str(e))
+    except GraphQLError as e:
+        return _error(502, str(e))
+    return {"ok": True, "count": len(set(body.chapter_ids))}
+
+
+@router.post("/api/reader/chapters/download", response_model=None)
+async def reader_download_chapters(
+    body: DownloadChaptersRequest, service: ServiceDep
+) -> dict[str, Any] | JSONResponse:
+    limit = max(service.settings.reader_download_max, service.settings.reader_download_batch)
+    if len(body.chapter_ids) > limit:
+        return _error(422, f"send 1-{limit} chapter_ids")
+    if any(cid <= 0 for cid in body.chapter_ids):
+        return _error(422, "chapter_ids must be positive")
+    try:
+        await service.client.enqueue_downloads(body.chapter_ids)
+    except SuwayomiUnavailable as e:
+        return _error(503, str(e))
+    except GraphQLError as e:
+        return _error(502, str(e))
+    return {"ok": True, "queued": len(dict.fromkeys(body.chapter_ids))}
+
+
+@router.post("/api/reader/search", response_model=None)
+async def reader_source_search(
+    body: SourceSearchRequest, service: ServiceDep
+) -> dict[str, Any] | JSONResponse:
+    query = body.query.strip()
+    if not query:
+        return _error(422, "query is empty")
+    enabled = service.settings.enabled_sources
+    if body.source_id:
+        targets = [s for s in enabled if s.id == body.source_id]
+        if not targets:
+            return _error(404, "unknown source")
+    else:
+        targets = list(enabled)
+    cap = service.settings.reader_search_limit
+
+    async def ask(
+        source_id: str, source_name: str
+    ) -> tuple[list[dict[str, Any]], dict[str, str] | None]:
+        gate = service.executor.gate_for(source_id)
+        try:
+            async with gate.session() as session:
+                hits = await session.request(partial(service.client.search, source_id, query))
+        except BreakerOpen as e:
+            return [], {
+                "source_id": source_id,
+                "source_name": source_name,
+                "error": f"冷却中（{max(1, int(e.retry_in))}s）",
+            }
+        except (SuwayomiUnavailable, SourceFailure, SourceTimeout) as e:
+            return [], {"source_id": source_id, "source_name": source_name, "error": str(e)}
+        return [
+            {
+                "source_id": source_id,
+                "source_name": source_name,
+                "manga_id": m.id,
+                "title": m.title,
+                "author": m.creators,
+                "cover": f"/api/reader/manga/{m.id}/thumbnail",
+            }
+            for m in hits[:cap]
+        ], None
+
+    settled = await asyncio.gather(*(ask(s.id, s.name) for s in targets))
+    results: list[dict[str, Any]] = []
+    errors: list[dict[str, str]] = []
+    for hits, err in settled:
+        results.extend(hits)
+        if err is not None:
+            errors.append(err)
+    return {"query": query, "results": results, "errors": errors}
+
+
+@router.put("/api/reader/bind", response_model=None)
+def reader_bind_source(
+    body: BindSourceRequest, service: ServiceDep
+) -> dict[str, Any] | JSONResponse:
+    settings = service.settings
+    known_sources = {s.id for s in settings.enabled_sources}
+    if body.source_id not in known_sources:
+        return _error(404, "unknown source")
+    try:
+        h = open_catalog(settings)
+    except CatalogMissing as e:
+        return _error(503, str(e))
+    if h.con.execute("SELECT 1 FROM work WHERE id = ?", (body.work_id,)).fetchone() is None:
+        return _error(404, "no such work")
+    now = state.to_text(state.utc_now())
+    with state.connect(settings) as con:
+        con.execute(
+            "INSERT OR REPLACE INTO availability"
+            " (work_id, source_id, state, manga_id, title, author_match, checked_at, via)"
+            " VALUES (?, ?, 'yes', ?, ?, 1, ?, 'manual')",
+            (body.work_id, body.source_id, body.manga_id, body.title, now),
+        )
+    return {
+        "ok": True,
+        "work_id": body.work_id,
+        "source_id": body.source_id,
+        "manga_id": body.manga_id,
+    }

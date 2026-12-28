@@ -95,6 +95,7 @@ export function initShell() {
   shell.tabbar?.setAttribute('aria-label', W.tabbarLabel);
   const tabs = [
     ['browse', 'compass', W.nav.browse],
+    ['updates', 'bell', W.nav.updates],
     ['favorites', 'star', W.nav.favorites],
     ['history', 'clock', W.nav.history],
   ];

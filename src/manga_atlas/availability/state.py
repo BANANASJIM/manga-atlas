@@ -10,6 +10,9 @@ from datetime import UTC, datetime
 
 from manga_atlas.config import Settings
 
+FAVORITE_STATUSES = frozenset({"reading", "plan", "done", "hold"})
+DEFAULT_FAVORITE_STATUS = "plan"
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS availability(
   work_id INTEGER, source_id TEXT,
@@ -20,6 +23,10 @@ CREATE TABLE IF NOT EXISTS availability(
 CREATE TABLE IF NOT EXISTS library(
   manga_id INTEGER PRIMARY KEY, source_id TEXT, title TEXT, work_id INTEGER, synced_at TEXT);
 CREATE TABLE IF NOT EXISTS favorite(work_id INTEGER PRIMARY KEY, added_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS favorite_status(
+  work_id INTEGER PRIMARY KEY,
+  status TEXT NOT NULL DEFAULT 'plan'
+);
 CREATE TABLE IF NOT EXISTS history(
   manga_id INTEGER PRIMARY KEY,
   work_id INTEGER,

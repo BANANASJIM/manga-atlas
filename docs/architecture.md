@@ -36,10 +36,10 @@ flowchart LR
 | `query` | Search, suggestions, the work page, covers | FTS5 trigram for three or more characters, `LIKE` below that; tag filters as `INTERSECT` / `NOT IN`; facet counts per query. Covers come from the Bangumi API once and are cached. |
 | `availability` + `match` | Where to read | Searches each source, compares the first results with the work's names, caches the answer (see below). |
 | `suwayomi` | All Suwayomi access | GraphQL and scoped image reads: search a source, fetch chapters/pages, sync reading progress, toggle library membership, read the library and categories. Nothing else talks to Suwayomi. |
-| `reader` | Built-in reader & history | Serves chapter lists, chapter page URLs, scoped thumbnail/page image proxies, progress sync, and merged reading history (`state.db` + Suwayomi). |
+| `reader` | Built-in reader, updates & history | Serves chapter lists, chapter pages, scoped raster image proxies, library updates feed/refresh, batch mark-read/bookmarks, download queuing, in-app source search/binding, progress sync, and merged reading history (`state.db` + Suwayomi). |
 | `library` | Organize the library (整理书架) | Plans categories from the included tags, writes them only when asked, and only adds. |
-| `favorites` | 收藏与书架 | `favorite` table in `state.db` plus a unified `/api/favorites` hub enriched with progress and Suwayomi library items. |
-| `web` | The UI | Plain ES modules and CSS, no build step. Responsive mobile-first SPA (browse, work, favorites, history, built-in reader) with PWA manifest. |
+| `favorites` | 收藏与书架 | `favorite` + `favorite_status` (`reading`/`plan`/`done`/`hold`) tables in `state.db` plus a unified `/api/favorites` hub enriched with progress and Suwayomi library items. |
+| `web` | The UI | Plain ES modules and CSS, no build step. Responsive mobile-first SPA (browse, updates, work, favorites, history, built-in reader) with PWA manifest. |
 
 ## Where to read
 

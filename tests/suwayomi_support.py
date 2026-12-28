@@ -14,6 +14,7 @@ from manga_atlas.suwayomi import (
     Chapter,
     ChapterPages,
     LibraryManga,
+    LibraryUpdateStatus,
     MangaGone,
     MangaState,
     ReaderManga,
@@ -90,6 +91,10 @@ class FakeSuwayomi:
         self.reader_mangas: dict[int, ReaderManga | Exception] = {}
         self.chapter_pages: dict[int, ChapterPages | Exception] = {}
         self.recent: list[RecentRead] | Exception = []
+        self.updates: list[RecentRead] | Exception = []
+        self.update_status: LibraryUpdateStatus | Exception = LibraryUpdateStatus(False)
+        self.downloads: list[list[int]] = []
+        self.batch_updates: list[tuple[list[int], dict[str, object]]] = []
         self.images: dict[str, tuple[bytes, str] | Exception] = {}
         self.updated_chapters: list[tuple[int, dict[str, object]]] = []
         self.library_toggles: list[tuple[int, bool]] = []
@@ -235,6 +240,43 @@ class FakeSuwayomi:
                 if changed:
                     self.reader_mangas[mid] = replace(rm, chapters=tuple(chs))
 
+    async def batch_update_chapters(
+        self,
+        chapter_ids: Iterable[int],
+        *,
+        is_read: bool | None = None,
+        is_bookmarked: bool | None = None,
+    ) -> None:
+        ids = sorted({int(cid) for cid in chapter_ids})
+        patch: dict[str, object] = {}
+        if is_read is not None:
+            patch["isRead"] = is_read
+        if is_bookmarked is not None:
+            patch["isBookmarked"] = is_bookmarked
+        await self._enter("batch_update_chapters", f"{ids}:{patch}")
+        self.batch_updates.append((ids, patch))
+        id_set = set(ids)
+        for mid, rm in list(self.reader_mangas.items()):
+            if isinstance(rm, ReaderManga):
+                chs = tuple(
+                    replace(
+                        ch,
+                        is_read=is_read if is_read is not None else ch.is_read,
+                        is_bookmarked=is_bookmarked
+                        if is_bookmarked is not None
+                        else ch.is_bookmarked,
+                    )
+                    if ch.id in id_set
+                    else ch
+                    for ch in rm.chapters
+                )
+                self.reader_mangas[mid] = replace(rm, chapters=chs)
+
+    async def enqueue_downloads(self, chapter_ids: Iterable[int]) -> None:
+        ids = list(dict.fromkeys(int(cid) for cid in chapter_ids))
+        await self._enter("enqueue_downloads", str(ids))
+        self.downloads.append(ids)
+
     async def set_in_library(self, manga_id: int, in_library: bool) -> None:
         await self._enter("set_in_library", f"{manga_id}:{in_library}")
         self.library_toggles.append((manga_id, in_library))
@@ -247,6 +289,24 @@ class FakeSuwayomi:
         if isinstance(self.recent, Exception):
             raise self.recent
         return list(self.recent[:limit])
+
+    async def recent_updates(self, limit: int = 100) -> list[RecentRead]:
+        await self._enter("recent_updates", str(limit))
+        if isinstance(self.updates, Exception):
+            raise self.updates
+        return list(self.updates[:limit])
+
+    async def trigger_library_update(self) -> LibraryUpdateStatus:
+        await self._enter("trigger_library_update", "")
+        if isinstance(self.update_status, Exception):
+            raise self.update_status
+        return self.update_status
+
+    async def library_update_status(self) -> LibraryUpdateStatus:
+        await self._enter("library_update_status", "")
+        if isinstance(self.update_status, Exception):
+            raise self.update_status
+        return self.update_status
 
     async def fetch_image(self, path: str, *, timeout: float | None = None) -> tuple[bytes, str]:
         await self._enter("fetch_image", path)

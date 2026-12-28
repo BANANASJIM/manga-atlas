@@ -54,9 +54,15 @@ export const work = (id, signal) => getJSON(API.work(id), signal);
 
 export const status = () => getJSON(API.status, undefined, true);
 
-// 收藏: on adds the work to the favorites, off takes it out.
-export const favorite = (id, on) =>
-  request(API.favorite(id), { method: on ? 'PUT' : 'DELETE', headers: WRITE_HEADERS });
+// 收藏: on adds the work to the favorites (optional status), off takes it out.
+export const favorite = (id, on, status) => {
+  const init = { method: on ? 'PUT' : 'DELETE', headers: { ...WRITE_HEADERS } };
+  if (on && status) {
+    init.headers['Content-Type'] = 'application/json';
+    init.body = JSON.stringify({ status });
+  }
+  return request(API.favorite(id), init);
+};
 
 export const favorites = (signal) => getJSON(API.favorites, signal);
 
@@ -67,6 +73,13 @@ export const deleteHistory = (mangaId) =>
     method: 'DELETE',
     headers: WRITE_HEADERS,
   });
+
+export const updates = (signal) => getJSON(API.updates, signal);
+
+export const refreshUpdates = (signal) =>
+  track(post(API.updatesRefresh, {}, 'application/json', signal).then((r) => r.json()));
+
+export const updatesStatus = (signal) => getJSON(API.updatesStatus, signal, true);
 
 // Reader APIs.
 export const readerManga = (mangaId, workId, signal) =>
@@ -85,6 +98,14 @@ export const readerPages = (chapterId, mangaId, workId, signal) =>
     ).then((r) => r.json()),
   );
 
+export const prefetchPages = (chapterId, mangaId, workId, signal) =>
+  post(
+    API.readerPages(chapterId, workId),
+    mangaId != null ? { manga_id: mangaId } : {},
+    'application/json',
+    signal,
+  ).then((r) => r.json());
+
 export const saveProgress = (chapterId, body, { keepalive = false } = {}) =>
   request(API.readerProgress(chapterId), {
     method: 'PUT',
@@ -98,6 +119,33 @@ export const toggleLibrary = (mangaId, inLibrary) =>
     method: 'PUT',
     headers: { ...WRITE_HEADERS, 'Content-Type': 'application/json', Accept: 'application/json' },
     body: JSON.stringify({ in_library: inLibrary }),
+  }).then((r) => r.json());
+
+export const batchChapters = (chapterIds, patch) =>
+  request(API.readerBatch, {
+    method: 'PUT',
+    headers: { ...WRITE_HEADERS, 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ chapter_ids: chapterIds, ...patch }),
+  }).then((r) => r.json());
+
+export const downloadChapters = (chapterIds) =>
+  post(API.readerDownload, { chapter_ids: chapterIds }, 'application/json').then((r) => r.json());
+
+export const searchSources = (query, sourceId, signal) =>
+  track(
+    post(
+      API.readerSearch,
+      sourceId ? { query, source_id: sourceId } : { query },
+      'application/json',
+      signal,
+    ).then((r) => r.json()),
+  );
+
+export const bindSource = (body) =>
+  request(API.readerBind, {
+    method: 'PUT',
+    headers: { ...WRITE_HEADERS, 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify(body),
   }).then((r) => r.json());
 
 // 整理书架: apply false previews the categories, true writes them to Suwayomi.
