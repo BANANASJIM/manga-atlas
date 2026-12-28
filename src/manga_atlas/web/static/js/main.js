@@ -1,7 +1,10 @@
-// Entry point: header, routing between the browse and work pages, global keys.
+// Entry point: header, routing across browse, work, favorites, history and reader, global keys.
 
 import * as api from './api.js';
 import { renderBrowse } from './browse.js';
+import { renderFavorites } from './favorites.js';
+import { renderHistory } from './history.js';
+import { renderReaderChapter, renderReaderIndex } from './reader.js';
 import { goBrowse, navigate, startRouter } from './router.js';
 import { initSearchBox } from './search-box.js';
 import { initShell, shell } from './shell.js';
@@ -11,15 +14,24 @@ import { rememberPerson } from './store.js';
 import { renderWork } from './work.js';
 
 const WORK_PATH = /^\/work\/(\d+)\/?$/;
+const READ_CHAPTER_PATH = /^\/read\/(\d+)\/(\d+)\/?$/;
+const READ_MANGA_PATH = /^\/read\/(\d+)\/?$/;
 let page = null;
 
 function render(loc, hstate, opts) {
   page?.cleanup();
   page = null;
   shell.app.inert = true; // stale controls must not act until the new page swaps in
-  const m = loc.pathname.match(WORK_PATH);
-  if (m) page = renderWork(shell.app, Number(m[1]), hstate);
-  else if (loc.pathname === '/') page = renderBrowse(shell.app, loc, hstate, opts);
+  const path = loc.pathname;
+  const rc = path.match(READ_CHAPTER_PATH);
+  const rm = path.match(READ_MANGA_PATH);
+  const wm = path.match(WORK_PATH);
+  if (rc) page = renderReaderChapter(shell.app, Number(rc[1]), Number(rc[2]), loc);
+  else if (rm) page = renderReaderIndex(shell.app, Number(rm[1]), loc);
+  else if (wm) page = renderWork(shell.app, Number(wm[1]), hstate);
+  else if (path === '/favorites' || path === '/favorites/') page = renderFavorites(shell.app);
+  else if (path === '/history' || path === '/history/') page = renderHistory(shell.app);
+  else if (path === '/') page = renderBrowse(shell.app, loc, hstate, opts);
   else navigate('/', { replace: true });
 }
 
@@ -58,7 +70,7 @@ function typing(el) {
 function onKeyDown(e) {
   if (e.defaultPrevented || e.isComposing) return;
   if (typing(e.target) || document.querySelector('dialog[open]')) return; // an open dialog keeps its keys
-  if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+  if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && !document.body.classList.contains('in-reader')) {
     e.preventDefault();
     shell.input.focus();
     shell.input.select();

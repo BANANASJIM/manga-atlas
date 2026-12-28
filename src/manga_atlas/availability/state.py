@@ -20,6 +20,23 @@ CREATE TABLE IF NOT EXISTS availability(
 CREATE TABLE IF NOT EXISTS library(
   manga_id INTEGER PRIMARY KEY, source_id TEXT, title TEXT, work_id INTEGER, synced_at TEXT);
 CREATE TABLE IF NOT EXISTS favorite(work_id INTEGER PRIMARY KEY, added_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS history(
+  manga_id INTEGER PRIMARY KEY,
+  work_id INTEGER,
+  source_id TEXT NOT NULL DEFAULT '',
+  title TEXT NOT NULL DEFAULT '',
+  chapter_id INTEGER NOT NULL,
+  chapter_name TEXT NOT NULL DEFAULT '',
+  chapter_number REAL,
+  page INTEGER NOT NULL DEFAULT 0,
+  page_count INTEGER NOT NULL DEFAULT 0,
+  is_read INTEGER NOT NULL DEFAULT 0,
+  read_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS history_dismissed(
+  manga_id INTEGER PRIMARY KEY,
+  dismissed_at TEXT NOT NULL
+);
 """
 
 TIME_FORMAT = "%Y-%m-%dT%H:%M:%SZ"  # UTC, second precision: sorts and compares as text

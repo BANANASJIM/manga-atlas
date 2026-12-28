@@ -21,7 +21,7 @@ import {
   TAG_GROUPS,
   TEXT_SORT,
 } from './settings.js';
-import { shell } from './shell.js';
+import { canReachSuwayomi, shell } from './shell.js';
 import {
   addTag,
   browseURL,
@@ -41,6 +41,8 @@ import { getResults, putResults, rememberPerson, setReadable } from './store.js'
 import { fmt, shortDate, W } from './words.js';
 
 const expanded = new Set(); // facet groups opened with 更多, kept across searches
+let mobileFiltersOpen = false; // kept open across mobile chip taps until closed
+let mobileFacetsScroll = 0;
 
 function normalize(d) {
   const th = d.tag_header;
@@ -68,6 +70,8 @@ export function renderBrowse(root, loc, hstate, { pop }) {
 
   shell.setQuery(state.q);
   shell.setSwitches(state);
+  shell.setActiveTab('browse');
+  shell.setReaderMode(false);
   paintTitle();
 
   const offStatus = onStatus((s) => {
@@ -99,6 +103,11 @@ export function renderBrowse(root, loc, hstate, { pop }) {
       observer?.disconnect();
       offStatus();
       shell.input.removeEventListener('input', dropFocus);
+      if (els.panel && mobileFiltersOpen) mobileFacetsScroll = els.panel.scrollTop;
+      if (location.pathname !== '/') {
+        mobileFiltersOpen = false;
+        mobileFacetsScroll = 0;
+      }
     },
   };
 
@@ -169,18 +178,30 @@ export function renderBrowse(root, loc, hstate, { pop }) {
     document.title = summary ? `${summary} · ${W.brand}` : W.brand;
   }
 
+  function setMobileFilters(open) {
+    mobileFiltersOpen = open;
+    els.browse?.classList.toggle('facets-open', open);
+    if (els.backdrop) els.backdrop.hidden = !open;
+  }
+
   function draw() {
     // Who the results are limited to is named with them, so a bookmarked ?a=… gets its chip text.
     for (const p of entry.data.facets.people || []) rememberPerson(p.id, p.name, p.role, p.creator);
-    swap(
-      root,
-      h(
-        'div.browse',
-        null,
-        facetPanel(),
-        h('section.results', { 'aria-label': W.results }, conditionBar(), tagHeader(), resultsHead(), resultsBody()),
-      ),
+    els.backdrop = h('div.facets-backdrop', {
+      hidden: !mobileFiltersOpen,
+      onclick: () => setMobileFilters(false),
+    });
+    els.browse = h(
+      `div.browse${mobileFiltersOpen ? '.facets-open' : ''}`,
+      null,
+      els.backdrop,
+      facetPanel(),
+      h('section.results', { 'aria-label': W.results }, conditionBar(), tagHeader(), resultsHead(), resultsBody()),
     );
+    swap(root, els.browse);
+    if (mobileFiltersOpen && els.panel && mobileFacetsScroll) {
+      els.panel.scrollTop = mobileFacetsScroll;
+    }
     paintStatus();
     watchEnd();
     paintTitle();
@@ -203,6 +224,12 @@ export function renderBrowse(root, loc, hstate, { pop }) {
     els.panel = h(
       'aside.facets',
       { 'aria-label': W.filters },
+      h(
+        'div.facets-mobile-head',
+        null,
+        h('h2', null, W.filters),
+        h('button.btn.primary', { type: 'button', onclick: () => setMobileFilters(false) }, W.done),
+      ),
       tagGroups(facets).map(([grp, tags]) =>
         facetGroup(`tag:${grp}`, W.groups[grp] || W.sources[grp]?.group || W.groupOther, tags.map(tagChip)),
       ),
@@ -507,6 +534,14 @@ export function renderBrowse(root, loc, hstate, { pop }) {
   function resultsHead() {
     const { total } = entry.data;
     const summary = h('div.summary', { 'aria-live': 'polite' }, h('b', null, W.total(total)));
+    const activeCount = conditions(state).length;
+    els.filterBtn = h(
+      `button.btn.filter-toggle${activeCount ? '.active' : ''}`,
+      { type: 'button', onclick: () => setMobileFilters(!mobileFiltersOpen) },
+      icon('filter'),
+      W.filters,
+      activeCount ? h('span.filter-count', null, activeCount) : null,
+    );
     els.check = total ? h('button.btn.check', { type: 'button', onclick: toggleBatch }, W.checkPage) : null;
     const current = effectiveSort(state);
     const sorts = state.q ? [TEXT_SORT, ...SORTS] : SORTS;
@@ -530,7 +565,15 @@ export function renderBrowse(root, loc, hstate, { pop }) {
         pick: () => go({ ...state, view: v }),
       })),
     );
-    return h('div.results-head', null, summary, els.check, h('span.grow'), total ? [sortSeg, viewSeg] : null);
+    return h(
+      'div.results-head',
+      null,
+      summary,
+      els.filterBtn,
+      els.check,
+      h('span.grow'),
+      total ? [sortSeg, viewSeg] : null,
+    );
   }
 
   function make(item, i) {
@@ -568,7 +611,7 @@ export function renderBrowse(root, loc, hstate, { pop }) {
   function emptyView() {
     const relax = h('div.relax');
     suggestRelax(relax);
-    const url = status?.url;
+    const url = canReachSuwayomi(status?.url) ? status.url : '';
     return h(
       'div.empty',
       null,
@@ -669,6 +712,11 @@ export function renderBrowse(root, loc, hstate, { pop }) {
 
   function onKey(e) {
     if (e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.key === 'Escape' && mobileFiltersOpen) {
+      e.preventDefault();
+      setMobileFilters(false);
+      return;
+    }
     const list = cards();
     if (!list.length) return;
     const i = list.indexOf(document.activeElement);
@@ -695,7 +743,7 @@ export function renderBrowse(root, loc, hstate, { pop }) {
     return true;
   }
 
-  // R on a card: open the first cached ✓/≈ source; unknown availability opens the work page to check.
+  // R on a card: open the first cached ✓/≈ source in the built-in reader; unknown opens the work page.
   async function readFrom(i) {
     const item = entry.data.items[i];
     if (!item) return;
@@ -703,7 +751,9 @@ export function renderBrowse(root, loc, hstate, { pop }) {
       const [detail, st] = await Promise.all([api.work(item.id, ctrl.signal), getStatus()]);
       const row = pickReadable(detail.availability);
       if (row && st.url && st.reachable !== false) {
-        window.open(LINKS.read(row.manga_id), '_blank', 'noopener');
+        entry.selected = i;
+        remember({ loaded: entry.data.items.length });
+        navigate(LINKS.read(row.manga_id, item.id));
         return;
       }
     } catch {

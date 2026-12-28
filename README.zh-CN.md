@@ -6,11 +6,11 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue.svg)
 
-按 [Bangumi](https://bgm.tv) 的标签、评分、作者和年份找漫画，看看你的 [Suwayomi](https://github.com/Suwayomi/Suwayomi-Server) 源里哪些收录了某部作品，并在 Suwayomi 里打开阅读。
+按 [Bangumi](https://bgm.tv) 的标签、评分、作者和年份找漫画，看看你的 [Suwayomi](https://github.com/Suwayomi/Suwayomi-Server) 源里哪些收录了某部作品，并直接在桌面与手机浏览器的一站式内建阅读器里看漫画。
 
 ![浏览页：标签筛选、分面计数和封面网格](docs/images/browse.webp)
 
-MangaAtlas 是单人使用的本地 Web 应用。它从 Bangumi 每周发布的 [Bangumi Archive](https://github.com/bangumi/Archive) 数据包构建一份约 6 万部漫画的目录，存入 SQLite，补充来自日文维基百科和 [ゆりみる](https://www.yurimiru.com) 的标签，并在你输入时即时搜索。阅读仍在 Suwayomi 里进行：对每部作品，MangaAtlas 会询问你选定的 Suwayomi 源有没有它，点一下就能在 Suwayomi 里打开。
+MangaAtlas 是单人使用的本地 Web 应用。它从 Bangumi 每周发布的 [Bangumi Archive](https://github.com/bangumi/Archive) 数据包构建一份约 6 万部漫画的目录，存入 SQLite，补充来自日文维基百科和 [ゆりみる](https://www.yurimiru.com) 的标签，并在你输入时即时搜索。Suwayomi 留在 `127.0.0.1` 负责漫画源与书架存储，MangaAtlas 提供一站式的浏览、移动端内建阅读器、收藏与阅读历史。
 
 界面是中文的。
 
@@ -18,8 +18,8 @@ MangaAtlas 是单人使用的本地 Web 应用。它从 Bangumi 每周发布的 
 
 - **边输边搜**：可按中文（简体或繁体）标题、日文标题或任意别名搜索；可包含或排除标签（`#百合 -#恐怖`），也可按作者（`作者:`）、年份、状态、地区和最低评分筛选。可按排名、热度、评分、日期或收藏时间排序。分面计数随每次改动同步更新，每个视图都是一个 URL，所以书签就是保存下来的搜索。
 - **在哪读**：作品页会询问每个已配置的源，并分别标上 ✓（同一部作品）或 ≈（很可能是同一部作品，例如译名不同但作者一致）。「只看能读」只保留已知有某个源收录的作品；「检查本页」会检查整页结果。
-- **在 Suwayomi 里阅读**：点一下就在 Suwayomi 里打开作品，必要时会先获取它的章节。
-- **收藏**，保存在本机：在作品页点 ☆ 或按 <kbd>F</kbd>；可按收藏筛选和排序。
+- **内建阅读器与移动端 PWA**：点可读源直接进入章节目录与全屏阅读器（支持条漫竖滚、日漫右→左、单页左→右、预加载、手势翻页），附带移动端底部导航与抽屉筛选；Suwayomi 始终只监听 `127.0.0.1`。
+- **收藏与书架**及**阅读历史**：本地收藏（☆ 或 <kbd>F</kbd>）与 Suwayomi 书架统一呈现，阅读进度自动写回 Suwayomi 并汇入阅读历史，支持一键继续阅读。
 - **整理书架**：把 Suwayomi 书架里的漫画归入以 Bangumi 标签命名的分类。它会先给出预览，只在你点击「应用」时才写入，并且从不删除任何东西。
 - **键盘**：<kbd>/</kbd> 搜索，<kbd>↑</kbd> <kbd>↓</kbd> 选择作品，<kbd>Enter</kbd> 打开，<kbd>R</kbd> 阅读，<kbd>←</kbd> <kbd>→</kbd> 上一部或下一部，<kbd>F</kbd> 收藏。
 - 浅色和深色主题会跟随系统。
@@ -81,11 +81,11 @@ systemctl --user enable --now manga-atlas-build.timer   # 可选：每周重建
 
 ## 范围
 
-一个人，一台机器。没有账号，没有 Bangumi 账号同步，没有 R18 作品，没有移动端布局，也不能从其他设备通过网络访问。阅读本身是 Suwayomi 的事。
+单用户、本地优先。默认只监听 `127.0.0.1` HTTP；如需在家庭局域网用手机浏览器直接看，可通过配置开启 `allowed_hosts` 与本地签名 HTTPS（`ssl_certfile`/`ssl_keyfile`），同时 Suwayomi 保持仅本机。没有账号体系、不同步 Bangumi 账户、不含 R18 作品。
 
 ## 贡献与安全
 
-搭建开发环境并运行检查，请见 [CONTRIBUTING.zh-CN.md](CONTRIBUTING.zh-CN.md)。MangaAtlas 没有登录认证，所以请只让它运行在 `127.0.0.1` 上；[SECURITY.md](SECURITY.md#安全) 说明了原因，以及如何报告漏洞。
+搭建开发环境并运行检查，请见 [CONTRIBUTING.zh-CN.md](CONTRIBUTING.zh-CN.md)。MangaAtlas 没有登录认证，默认请只运行在 `127.0.0.1`，开启家庭局域网访问时请配合防火墙限私网段；[SECURITY.md](SECURITY.md#安全) 说明了原因，以及如何报告漏洞。
 
 ## 许可证
 

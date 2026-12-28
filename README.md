@@ -7,16 +7,16 @@
 ![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue.svg)
 
 Find manga by [Bangumi](https://bgm.tv)'s tags, scores, authors and years, see which of your
-[Suwayomi](https://github.com/Suwayomi/Suwayomi-Server) sources carry a work, and open it there to read.
+[Suwayomi](https://github.com/Suwayomi/Suwayomi-Server) sources carry a work, and read directly in
+the built-in desktop and mobile web reader.
 
 ![The browse page: a tag filter, facet counts and a cover grid](docs/images/browse.webp)
 
-MangaAtlas is a local web app for one person. It builds a catalogue of about 60,000 manga into
+MangaAtlas is a single-user local web app. It builds a catalogue of about 60,000 manga into
 SQLite from the [Bangumi Archive](https://github.com/bangumi/Archive), which Bangumi publishes every
-week, adds tags from
-Japanese Wikipedia and [ゆりみる](https://www.yurimiru.com), and searches it as you type. Reading
-stays in Suwayomi: for each work MangaAtlas asks the Suwayomi sources you choose whether they have
-it, and one click opens it in Suwayomi.
+week, adds tags from Japanese Wikipedia and [ゆりみる](https://www.yurimiru.com), and searches it as
+you type. Suwayomi provides the manga sources and library storage on `127.0.0.1`, while MangaAtlas
+provides one-stop browsing, a mobile-friendly built-in reader, favorites and reading history.
 
 The interface is in Chinese.
 
@@ -30,8 +30,12 @@ The interface is in Chinese.
   (the same work) or ≈ (probably the same work, for example under another translation but with
   the same author). 只看能读 keeps the works some source is known to carry; 检查本页 checks a whole
   page of results.
-- **Read in Suwayomi**: one click opens the work in Suwayomi, fetching its chapters first if needed.
-- **Favorites (收藏)**, kept on your machine: ☆ on the work page or <kbd>F</kbd>; filter and sort by them.
+- **Built-in reader & mobile PWA**: open any readable source straight into its chapter list and
+  full-screen reader (vertical scroll, RTL manga, or LTR single-page), with swipe/tap navigation,
+  page preloading, mobile filter drawer and bottom tab bar. Suwayomi stays bound to `127.0.0.1`.
+- **Favorites & shelf (收藏与书架)** and **Reading history (阅读历史)**: track local favorites
+  (☆ or <kbd>F</kbd>), browse your Suwayomi library, and sync chapter/page progress back to Suwayomi
+  for one-tap resume.
 - **Organize your library (整理书架)**: file Suwayomi library entries into categories named after
   Bangumi tags. It shows a preview first, writes only when you press 应用, and never removes anything.
 - **Keyboard**: <kbd>/</kbd> search, <kbd>↑</kbd> <kbd>↓</kbd> pick a work, <kbd>Enter</kbd> open it,
@@ -108,14 +112,16 @@ not affiliated with any.
 
 ## Scope
 
-One person, one machine. There are no accounts, no Bangumi account sync, no R18 works, no mobile
-layout and no network access from other devices. Reading itself is Suwayomi's job.
+Single-user, local first. By default MangaAtlas binds to `127.0.0.1` over HTTP; you can optionally
+enable trusted home LAN access with locally signed HTTPS (`ssl_certfile`/`ssl_keyfile` +
+`allowed_hosts`) so phones on the same Wi-Fi can browse and read while Suwayomi stays local-only.
+There are no accounts, no Bangumi account sync, and no R18 works.
 
 ## Contributing and security
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) to set up a development copy and run the checks.
-MangaAtlas has no authentication, so keep it on `127.0.0.1`; [SECURITY.md](SECURITY.md) explains
-why and how to report a vulnerability.
+MangaAtlas has no authentication, so keep it on `127.0.0.1` or restrict any opted-in home LAN port
+with your firewall; [SECURITY.md](SECURITY.md) explains why and how to report a vulnerability.
 
 ## License
 

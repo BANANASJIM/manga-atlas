@@ -47,3 +47,17 @@ def test_a_list_setting_must_be_a_list(tmp_path: Path) -> None:
 def test_the_example_config_loads_and_lists_the_default_sources() -> None:
     example = Path(__file__).parents[2] / "config.example.toml"
     assert load(example).sources == Settings().sources
+
+
+def test_tls_paths_expand_and_must_be_paired(tmp_path: Path) -> None:
+    p = tmp_path / "c.toml"
+    p.write_text('ssl_certfile = "~/cert.pem"\n')
+    with pytest.raises(ValueError, match="together"):
+        load(p)
+    p.write_text(
+        'allowed_hosts = ["192.0.2.10"]\nssl_certfile = "~/cert.pem"\nssl_keyfile = "~/key.pem"\n'
+    )
+    s = load(p)
+    assert s.allowed_hosts == ("192.0.2.10",)
+    assert s.ssl_certfile == Path.home() / "cert.pem"
+    assert s.ssl_keyfile == Path.home() / "key.pem"

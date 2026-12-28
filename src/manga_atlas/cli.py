@@ -24,7 +24,13 @@ def main(argv: list[str] | None = None) -> int:
 
         from manga_atlas.web.app import create_app
 
-        uvicorn.run(create_app(settings), host=settings.host, port=settings.port)
+        uvicorn.run(
+            create_app(settings),
+            host=settings.host,
+            port=settings.port,
+            ssl_certfile=str(settings.ssl_certfile) if settings.ssl_certfile else None,
+            ssl_keyfile=str(settings.ssl_keyfile) if settings.ssl_keyfile else None,
+        )
         return 0
     if args.cmd == "build":
         from manga_atlas.build import run

@@ -4,6 +4,7 @@
 import * as api from './api.js';
 import { collapse, extLink, fill, h } from './dom.js';
 import { LINKS, ORGANIZE_VISIBLE } from './settings.js';
+import { canReachSuwayomi } from './shell.js';
 import { peekStatus } from './status.js';
 import { W } from './words.js';
 
@@ -73,7 +74,8 @@ export function openOrganize(host, tags, opener) {
   }
 
   function done(data) {
-    const url = peekStatus()?.url;
+    const rawUrl = peekStatus()?.url;
+    const url = canReachSuwayomi(rawUrl) ? rawUrl : '';
     const filed = data.categories.filter((g) => g.mangas.length);
     fill(
       body,

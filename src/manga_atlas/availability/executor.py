@@ -124,10 +124,18 @@ class Session:
 
 
 class Executor:
-    """One gate per configured source."""
+    """One gate per source (pre-built for configured sources, created on demand for others)."""
 
     def __init__(self, settings: Settings, clock: Clock = time.monotonic) -> None:
+        self._settings = settings
+        self._clock = clock
         self.gates = {s.id: SourceGate(s.id, settings, clock) for s in settings.sources}
 
     def gate(self, source_id: str) -> SourceGate:
         return self.gates[source_id]
+
+    def gate_for(self, source_id: str) -> SourceGate:
+        gate = self.gates.get(source_id)
+        if gate is None:
+            gate = self.gates[source_id] = SourceGate(source_id, self._settings, self._clock)
+        return gate

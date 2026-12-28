@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
+from ipaddress import ip_address
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request, Response
@@ -14,6 +15,7 @@ from manga_atlas.config import Settings, load
 from manga_atlas.favorites.api import router as favorites_router
 from manga_atlas.library.api import router as library_router
 from manga_atlas.query.api import router as query_router
+from manga_atlas.reader.api import router as reader_router
 
 STATIC_DIR = Path(__file__).parent / "static"
 WRITE_HEADER = "x-atlas"
@@ -33,11 +35,54 @@ def _page_navigation(request: Request) -> bool:
     )
 
 
+def _bare_ipv6(host: str) -> bool:
+    try:
+        return ip_address(host).version == 6
+    except ValueError:
+        return False
+
+
+def _format_host_port(host: str, port: int) -> str:
+    bare = host.strip("[]")
+    return f"[{bare}]:{port}" if _bare_ipv6(bare) else f"{bare}:{port}"
+
+
+def _has_port(host: str) -> bool:
+    if host.startswith("["):
+        return "]:" in host
+    if _bare_ipv6(host):
+        return False
+    return ":" in host
+
+
+def _allowed_hosts(settings: Settings) -> set[str]:
+    default_port = settings.port in (80, 443)
+    hosts = {f"127.0.0.1:{settings.port}", f"localhost:{settings.port}"}
+    if default_port:
+        hosts.update({"127.0.0.1", "localhost"})
+    if settings.host not in ("0.0.0.0", "::", ""):
+        h = settings.host.strip().lower()
+        hosts.add(_format_host_port(h, settings.port))
+        if default_port:
+            hosts.add(f"[{h}]" if _bare_ipv6(h) else h)
+    for raw in settings.allowed_hosts:
+        entry = raw.strip().lower()
+        if not entry:
+            continue
+        if _has_port(entry):
+            hosts.add(entry)
+        else:
+            bare = entry.strip("[]")
+            hosts.add(f"[{bare}]" if _bare_ipv6(bare) else bare)
+            hosts.add(_format_host_port(bare, settings.port))
+    return hosts
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or load()
     app = FastAPI(title="MangaAtlas", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.settings = settings
-    allowed_hosts = {f"{settings.host}:{settings.port}", f"localhost:{settings.port}"}
+    allowed_hosts = _allowed_hosts(settings)
 
     @app.middleware("http")
     async def guard(
@@ -45,7 +90,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     ) -> Response:
         # Host check blocks DNS rebinding; the custom header forces a CORS preflight,
         # which we never answer, so other sites cannot trigger writes.
-        if request.headers.get("host") not in allowed_hosts:
+        if (request.headers.get("host") or "").lower() not in allowed_hosts:
             return JSONResponse({"error": "bad host"}, status_code=421)
         # Other sites may offer links to pages, but not embed, fetch or redirect: an <img> of
         # /cover/ would fetch from Bangumi on their behalf, a scripted redirect to a work page
@@ -60,6 +105,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(availability_router)
     app.include_router(library_router)
     app.include_router(favorites_router)
+    app.include_router(reader_router)
 
     if STATIC_DIR.is_dir():
         app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")

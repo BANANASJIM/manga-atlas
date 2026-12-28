@@ -11,8 +11,13 @@ from pathlib import Path
 from manga_atlas.build.schema import Role
 from manga_atlas.suwayomi import (
     Category,
+    Chapter,
+    ChapterPages,
     LibraryManga,
+    MangaGone,
     MangaState,
+    ReaderManga,
+    RecentRead,
     SourceManga,
     SuwayomiUnavailable,
 )
@@ -82,6 +87,12 @@ class FakeSuwayomi:
         self.details: dict[int, SourceManga | Exception] = {}
         self.states: dict[int, MangaState | Exception] = {}
         self.fetches: dict[int, int | Exception] = {}  # chapters a fetch brings in, or its failure
+        self.reader_mangas: dict[int, ReaderManga | Exception] = {}
+        self.chapter_pages: dict[int, ChapterPages | Exception] = {}
+        self.recent: list[RecentRead] | Exception = []
+        self.images: dict[str, tuple[bytes, str] | Exception] = {}
+        self.updated_chapters: list[tuple[int, dict[str, object]]] = []
+        self.library_toggles: list[tuple[int, bool]] = []
         self.items: list[LibraryManga] = []
         self.cats: list[Category] = [Category(0, "Default")]
         self.calls: list[Call] = []
@@ -121,6 +132,18 @@ class FakeSuwayomi:
             raise answer
         return answer
 
+    async def chapter_source(self, chapter_id: int) -> str:
+        await self._enter("chapter_source", str(chapter_id))
+        for rm in self.reader_mangas.values():
+            if isinstance(rm, ReaderManga) and any(ch.id == chapter_id for ch in rm.chapters):
+                return rm.source_id
+        cp = self.chapter_pages.get(chapter_id)
+        if isinstance(cp, ChapterPages):
+            rm = self.reader_mangas.get(cp.chapter.manga_id)
+            if isinstance(rm, ReaderManga):
+                return rm.source_id
+        raise MangaGone(f"no such chapter {chapter_id}")
+
     async def fetch_chapters(self, manga_id: int) -> int:
         await self._enter("fetch_chapters", str(manga_id))
         answer = self.fetches[manga_id]
@@ -155,6 +178,84 @@ class FakeSuwayomi:
                          (*m.category_ids, category_id) if m.id in ids else m.category_ids)
             for m in self.items
         ]  # fmt: skip
+
+    async def manga_chapters(self, manga_id: int) -> ReaderManga:
+        await self._enter("manga_chapters", str(manga_id))
+        answer = self.reader_mangas.get(manga_id)
+        if answer is None:
+            raise MangaGone(f"no such manga {manga_id}")
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    async def fetch_chapter_pages(self, chapter_id: int) -> ChapterPages:
+        await self._enter("fetch_chapter_pages", str(chapter_id))
+        answer = self.chapter_pages.get(chapter_id)
+        if answer is None:
+            raise MangaGone(f"no such chapter {chapter_id}")
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    async def update_chapter(
+        self,
+        chapter_id: int,
+        *,
+        last_page_read: int | None = None,
+        is_read: bool | None = None,
+        is_bookmarked: bool | None = None,
+    ) -> None:
+        patch: dict[str, object] = {}
+        if last_page_read is not None:
+            patch["lastPageRead"] = last_page_read
+        if is_read is not None:
+            patch["isRead"] = is_read
+        if is_bookmarked is not None:
+            patch["isBookmarked"] = is_bookmarked
+        await self._enter("update_chapter", f"{chapter_id}:{patch}")
+        self.updated_chapters.append((chapter_id, patch))
+        for mid, rm in list(self.reader_mangas.items()):
+            if isinstance(rm, ReaderManga):
+                chs: list[Chapter] = []
+                changed = False
+                for ch in rm.chapters:
+                    if ch.id == chapter_id:
+                        changed = True
+                        ch = replace(
+                            ch,
+                            last_page_read=last_page_read
+                            if last_page_read is not None
+                            else ch.last_page_read,
+                            is_read=is_read if is_read is not None else ch.is_read,
+                            is_bookmarked=is_bookmarked
+                            if is_bookmarked is not None
+                            else ch.is_bookmarked,
+                        )
+                    chs.append(ch)
+                if changed:
+                    self.reader_mangas[mid] = replace(rm, chapters=tuple(chs))
+
+    async def set_in_library(self, manga_id: int, in_library: bool) -> None:
+        await self._enter("set_in_library", f"{manga_id}:{in_library}")
+        self.library_toggles.append((manga_id, in_library))
+        rm = self.reader_mangas.get(manga_id)
+        if isinstance(rm, ReaderManga):
+            self.reader_mangas[manga_id] = replace(rm, in_library=in_library)
+
+    async def recent_chapters(self, limit: int = 50) -> list[RecentRead]:
+        await self._enter("recent_chapters", str(limit))
+        if isinstance(self.recent, Exception):
+            raise self.recent
+        return list(self.recent[:limit])
+
+    async def fetch_image(self, path: str, *, timeout: float | None = None) -> tuple[bytes, str]:
+        await self._enter("fetch_image", path)
+        answer = self.images.get(path)
+        if answer is None:
+            raise MangaGone("image not found")
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
 
     async def source_exists(self, source_id: str) -> bool:
         await self._enter("source_exists", source_id)

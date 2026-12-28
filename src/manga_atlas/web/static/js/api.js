@@ -58,6 +58,48 @@ export const status = () => getJSON(API.status, undefined, true);
 export const favorite = (id, on) =>
   request(API.favorite(id), { method: on ? 'PUT' : 'DELETE', headers: WRITE_HEADERS });
 
+export const favorites = (signal) => getJSON(API.favorites, signal);
+
+export const history = (signal) => getJSON(API.history, signal);
+
+export const deleteHistory = (mangaId) =>
+  request(mangaId == null ? API.history : API.historyItem(mangaId), {
+    method: 'DELETE',
+    headers: WRITE_HEADERS,
+  });
+
+// Reader APIs.
+export const readerManga = (mangaId, workId, signal) =>
+  getJSON(API.readerManga(mangaId, workId), signal);
+
+export const readerRefresh = (mangaId, workId, signal) =>
+  track(post(API.readerRefresh(mangaId, workId), {}, 'application/json', signal).then((r) => r.json()));
+
+export const readerPages = (chapterId, mangaId, workId, signal) =>
+  track(
+    post(
+      API.readerPages(chapterId, workId),
+      mangaId != null ? { manga_id: mangaId } : {},
+      'application/json',
+      signal,
+    ).then((r) => r.json()),
+  );
+
+export const saveProgress = (chapterId, body, { keepalive = false } = {}) =>
+  request(API.readerProgress(chapterId), {
+    method: 'PUT',
+    keepalive,
+    headers: { ...WRITE_HEADERS, 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify(body),
+  }).then((r) => r.json());
+
+export const toggleLibrary = (mangaId, inLibrary) =>
+  request(API.readerLibrary(mangaId), {
+    method: 'PUT',
+    headers: { ...WRITE_HEADERS, 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ in_library: inLibrary }),
+  }).then((r) => r.json());
+
 // 整理书架: apply false previews the categories, true writes them to Suwayomi.
 export const organize = (tags, apply, signal) =>
   track(post(API.organize, { tags, apply }, 'application/json', signal).then((r) => r.json()));

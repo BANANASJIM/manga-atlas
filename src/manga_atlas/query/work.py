@@ -102,7 +102,38 @@ def work(h: Handle, settings: Settings, work_id: int) -> dict[str, Any] | None:
     ]
     out["availability"], out["readable"] = _availability(h, settings, work_id)
     out["favorite"] = work_id in favorite_ids(h, [work_id])
+    out["progress"] = _progress(h, work_id)
     return out
+
+
+def _progress(h: Handle, work_id: int) -> dict[str, Any] | None:
+    if not h.state:
+        return None
+    has_history = h.con.execute(
+        "SELECT 1 FROM st.sqlite_master WHERE type = 'table' AND name = 'history'"
+    ).fetchone()
+    if has_history is None:
+        return None
+    row = h.con.execute(
+        "SELECT manga_id, source_id, chapter_id, chapter_name, chapter_number,"
+        " page, page_count, is_read, read_at"
+        " FROM st.history WHERE work_id = ? ORDER BY read_at DESC LIMIT 1",
+        (work_id,),
+    ).fetchone()
+    if row is None:
+        return None
+    manga_id, source_id, chapter_id, ch_name, ch_num, page, page_count, is_read, read_at = row
+    return {
+        "manga_id": int(manga_id),
+        "source_id": str(source_id or ""),
+        "chapter_id": int(chapter_id),
+        "chapter_name": str(ch_name or ""),
+        "chapter_number": float(ch_num) if ch_num is not None else None,
+        "page": int(page or 0),
+        "page_count": int(page_count or 0),
+        "is_read": bool(is_read),
+        "read_at": str(read_at),
+    }
 
 
 def _availability(h: Handle, settings: Settings, work_id: int) -> tuple[list[dict[str, Any]], str]:

@@ -1,12 +1,43 @@
+from pathlib import Path
+
 from fastapi.testclient import TestClient
+
+from manga_atlas.config import Settings
+from manga_atlas.web.app import create_app
 
 
 def test_rejects_foreign_host(client: TestClient) -> None:
     assert client.get("/api/x", headers={"host": "evil.example"}).status_code == 421
 
 
+def test_configured_allowed_hosts_accept_lan_ipv6_and_default_ports(tmp_path: Path) -> None:
+    settings = Settings(
+        host="0.0.0.0",
+        port=4568,
+        allowed_hosts=("192.0.2.10", "manga.local:4568", "fd00::1"),
+        data_dir=tmp_path,
+    )
+    with TestClient(create_app(settings), base_url="http://127.0.0.1:4568") as c:
+        assert c.get("/", headers={"host": "192.0.2.10:4568"}).status_code == 200
+        assert c.get("/", headers={"host": "192.0.2.10"}).status_code == 200
+        assert c.get("/", headers={"host": "MANGA.LOCAL:4568"}).status_code == 200
+        assert c.get("/", headers={"host": "[fd00::1]:4568"}).status_code == 200
+        assert c.get("/", headers={"host": "[fd00::1]"}).status_code == 200
+        assert c.get("/", headers={"host": "127.0.0.1:4568"}).status_code == 200
+        assert c.get("/", headers={"host": "evil.example:4568"}).status_code == 421
+
+    https_default = Settings(host="::1", port=443, data_dir=tmp_path)
+    with TestClient(create_app(https_default), base_url="http://127.0.0.1") as c:
+        assert c.get("/", headers={"host": "localhost"}).status_code == 200
+        assert c.get("/", headers={"host": "[::1]"}).status_code == 200
+        assert c.get("/", headers={"host": "[::1]:443"}).status_code == 200
+        assert c.get("/", headers={"host": "evil.example"}).status_code == 421
+
+
 def test_post_needs_header(client: TestClient) -> None:
     assert client.post("/api/anything").status_code == 403
+    assert client.put("/api/reader/chapter/1/progress", json={}).status_code == 403
+    assert client.delete("/api/history").status_code == 403
 
 
 def test_no_cors_headers(client: TestClient) -> None:
@@ -22,8 +53,11 @@ def fetch_meta(site: str, mode: str, dest: str, user: bool = False) -> dict[str,
 def test_rejects_cross_site_subresources_and_fetches(client: TestClient) -> None:
     image = fetch_meta("cross-site", "no-cors", "image")
     assert client.get("/cover/1", headers=image).status_code == 403
+    assert client.get("/api/reader/manga/1/thumbnail", headers=image).status_code == 403
+    assert client.get("/api/reader/manga/1/chapter/1/page/0", headers=image).status_code == 403
     xhr = fetch_meta("cross-site", "cors", "empty")
     assert client.get("/api/search", headers=xhr).status_code == 403
+    assert client.get("/static/manifest.webmanifest", headers=xhr).status_code == 403
     framed = fetch_meta("cross-site", "navigate", "iframe", user=True)
     assert client.get("/", headers=framed).status_code == 403
     scripted = fetch_meta("cross-site", "navigate", "document")  # location.replace(), no click

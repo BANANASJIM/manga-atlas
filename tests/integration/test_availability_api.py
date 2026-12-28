@@ -236,3 +236,35 @@ def test_warm_lets_the_app_do_the_checking(
         return httpx.Response(500)
 
     assert asyncio.run(warm_async(settings, 5, app_at(broken))) == 1
+
+
+def test_warm_uses_https_loopback_when_tls_and_wildcard_configured(
+    settings: Settings, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import ssl
+
+    make_atlas(settings.atlas_db, WORKS)
+    tls = replace(
+        settings,
+        host="0.0.0.0",
+        ssl_certfile=tmp_path / "cert.pem",
+        ssl_keyfile=tmp_path / "key.pem",
+    )
+    seen_urls: list[str] = []
+
+    def ok_tls(request: httpx.Request) -> httpx.Response:
+        seen_urls.append(str(request.url))
+        if request.url.path == "/api/status":
+            return httpx.Response(200, json={"reachable": True, "check_batch_max": 10})
+        return httpx.Response(200, text='{"id": 1, "readable": "yes", "done": 1, "total": 2}\n')
+
+    assert asyncio.run(warm_async(tls, 5, app_at(ok_tls))) == 0
+    assert seen_urls[0] == f"https://127.0.0.1:{tls.port}/api/status"
+
+    def bad_cert(request: httpx.Request) -> httpx.Response:
+        err = httpx.ConnectError("CERTIFICATE_VERIFY_FAILED", request=request)
+        err.__cause__ = ssl.SSLCertVerificationError("self signed")
+        raise err
+
+    assert asyncio.run(warm_async(tls, 5, app_at(bad_cert))) == 1
+    assert "TLS verification failed" in capsys.readouterr().out

@@ -1,0 +1,16 @@
+{
+  "name": "MangaAtlas",
+  "short_name": "MangaAtlas",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#15171b",
+  "theme_color": "#8c3585",
+  "icons": [
+    {
+      "src": "/static/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

@@ -6,7 +6,8 @@ import os
 import tomllib
 from dataclasses import dataclass, field, fields
 from pathlib import Path
-from typing import Any, get_args, get_origin, get_type_hints
+from types import UnionType
+from typing import Any, Union, get_args, get_origin, get_type_hints
 
 
 def _xdg(var: str, fallback: str) -> Path:
@@ -29,6 +30,9 @@ class Source:
 class Settings:
     host: str = "127.0.0.1"
     port: int = 4568
+    allowed_hosts: tuple[str, ...] = ()
+    ssl_certfile: Path | None = None
+    ssl_keyfile: Path | None = None
     suwayomi_url: str = "http://127.0.0.1:4567"
     data_dir: Path = field(
         default_factory=lambda: _xdg("XDG_DATA_HOME", ".local/share") / "manga-atlas"
@@ -155,6 +159,12 @@ class Settings:
     app_request_timeout_s: float = 300.0  # warm → the app: each request, each progress line
     check_parallel_works: int = 3  # works a page check runs at once (work pages wait behind them)
     library_sync_ttl_s: float = 60.0
+    reader_history_limit: int = 100
+    reader_page_timeout_s: float = 20.0
+
+    def __post_init__(self) -> None:
+        if (self.ssl_certfile is None) != (self.ssl_keyfile is None):
+            raise ValueError("ssl_certfile and ssl_keyfile must be set together")
 
     @property
     def atlas_db(self) -> Path:
@@ -206,7 +216,14 @@ def load(path: Path | None = None) -> Settings:
 
 def _coerce(key: str, kind: Any, value: Any) -> Any:
     """A TOML value as the field's type: lists become tuples (of Source for `sources`)."""
-    if get_origin(kind) is tuple:
+    origin = get_origin(kind)
+    if origin in (UnionType, Union):
+        if value is None:
+            return None
+        non_none = [arg for arg in get_args(kind) if arg is not type(None)]
+        if len(non_none) == 1:
+            return _coerce(key, non_none[0], value)
+    if origin is tuple:
         if not isinstance(value, list):
             raise ValueError(f"setting {key} must be a list")
         item = get_args(kind)[0]

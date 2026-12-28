@@ -111,7 +111,7 @@ async def cover(request: Request, work_id: int) -> FileResponse:
     if hit is None:
         raise HTTPException(status_code=404)
     path, kind = hit
-    return FileResponse(path, media_type=kind)
+    return FileResponse(path, media_type=kind, headers={"X-Content-Type-Options": "nosniff"})
 
 
 def _in_catalog(settings: Settings, work_id: int) -> bool:

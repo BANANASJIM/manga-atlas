@@ -10,8 +10,10 @@ MangaAtlas 没有配置文件也能运行。想改动什么，就创建 `~/.conf
 
 | 设置项 | 作用 |
 | --- | --- |
-| `port`、`host` | Web 应用监听的地址（`127.0.0.1:4568`）。`host` 请保持为回环地址：没有登录认证。 |
-| `suwayomi_url` | 你的 Suwayomi 服务器（`http://127.0.0.1:4567`）。 |
+| `port`、`host` | Web 应用监听的地址（`127.0.0.1:4568`）。因为没有登录认证，默认仅监听回环地址。 |
+| `allowed_hosts` | 除本机外额外放行的 `Host` 头白名单（供可信家庭局域网访问，例如 `["192.0.2.10"]`）。 |
+| `ssl_certfile`、`ssl_keyfile` | 可选的 TLS 证书与私钥路径（需成对设置），用于本地签名 HTTPS（例如 `mkcert`；证书 SAN 建议同时包含 `127.0.0.1` 以便本机 `warm` 校验）。 |
+| `suwayomi_url` | 你的 Suwayomi 服务器（`http://127.0.0.1:4567`）。即使 MangaAtlas 开放到家庭局域网，也请让 Suwayomi 保持仅监听本机。 |
 | `data_dir` | 存放目录、缓存和 `state.db` 的位置。 |
 | `sources` | 要检查哪些 Suwayomi 源，按顺序排列（见下文）。 |
 | `jawiki_enabled`、`wikidata_zh_enabled`、`yurimiru_enabled` | 关闭额外的标签和标题来源；不用日文维基百科和 ゆりみる，首次构建会快得多。 |

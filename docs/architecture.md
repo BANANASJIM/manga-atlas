@@ -12,16 +12,18 @@ flowchart LR
   J[("Japanese Wikipedia<br/>categories, monthly")] -- "by title or Wikidata link" --> A
   D[("Wikidata<br/>Chinese titles, monthly")] --> A
   Y[("ゆりみる tags<br/>monthly, incremental")] -- "by Japanese title" --> A
-  subgraph APP["manga-atlas serve (127.0.0.1:4568)"]
-    Q[search] --- W[web UI]
+  subgraph APP["manga-atlas serve (127.0.0.1:4568, opt-in LAN HTTPS)"]
+    Q[search] --- W[web UI · PWA]
     V[where to read] --- W
+    R[reader · history · favorites] --- W
     L[organize library] --- W
   end
   A --> Q
-  S[("state.db<br/>availability, library, favorites")] <--> V
-  V -- "GraphQL: search one source" --> SU[("Suwayomi")]
+  S[("state.db<br/>availability, library, favorites, history")] <--> V
+  S <--> R
+  V -- "GraphQL: search one source" --> SU[("Suwayomi (127.0.0.1)")]
+  R -- "GraphQL + scoped image proxy" --> SU
   L -- "only on 应用: categories" --> SU
-  W -- "read: open the manga" --> SU
 ```
 
 ## Components
@@ -33,10 +35,11 @@ flowchart LR
 | `build/tagsources` | Extra tags | Japanese Wikipedia categories (matched by Wikidata's Bangumi ID, P5732, or by title) and ゆりみる's tags (matched by Japanese title), each cached under the data folder and refreshed monthly. A failed refresh keeps the old cache. |
 | `query` | Search, suggestions, the work page, covers | FTS5 trigram for three or more characters, `LIKE` below that; tag filters as `INTERSECT` / `NOT IN`; facet counts per query. Covers come from the Bangumi API once and are cached. |
 | `availability` + `match` | Where to read | Searches each source, compares the first results with the work's names, caches the answer (see below). |
-| `suwayomi` | All Suwayomi access | GraphQL: search a source, fetch a manga and its chapters, read the library and categories. Nothing else talks to Suwayomi. |
+| `suwayomi` | All Suwayomi access | GraphQL and scoped image reads: search a source, fetch chapters/pages, sync reading progress, toggle library membership, read the library and categories. Nothing else talks to Suwayomi. |
+| `reader` | Built-in reader & history | Serves chapter lists, chapter page URLs, scoped thumbnail/page image proxies, progress sync, and merged reading history (`state.db` + Suwayomi). |
 | `library` | Organize the library (整理书架) | Plans categories from the included tags, writes them only when asked, and only adds. |
-| `favorites` | 收藏 | A table in `state.db`; search can filter and sort by it. |
-| `web` | The UI | Plain ES modules and CSS, no build step. Every view is a URL. |
+| `favorites` | 收藏与书架 | `favorite` table in `state.db` plus a unified `/api/favorites` hub enriched with progress and Suwayomi library items. |
+| `web` | The UI | Plain ES modules and CSS, no build step. Responsive mobile-first SPA (browse, work, favorites, history, built-in reader) with PWA manifest. |
 
 ## Where to read
 
@@ -67,14 +70,14 @@ Everything lives under `data_dir` (default `~/.local/share/manga-atlas`):
 | Path | Contents |
 | --- | --- |
 | `atlas.db` | The catalogue, rebuilt whole by each build |
-| `state.db` | What the app learns and keeps: availability cache, library mapping, favorites |
+| `state.db` | What the app learns and keeps: availability cache, library mapping, favorites, reading history |
 | `dumps/` | The latest Bangumi Archive zip |
 | `covers/` | Cached covers |
 | `jawiki/`, `wikidata/`, `yurimiru/` | Caches of the extra tag and title sources |
 
 ## Security
 
-- Listens on `127.0.0.1` only and checks the `Host` header, which blocks DNS rebinding.
+- Defaults to `127.0.0.1` HTTP and checks the `Host` header against `allowed_hosts`, blocking DNS rebinding. Optional `ssl_certfile`/`ssl_keyfile` enable native TLS for trusted home LAN use while Suwayomi stays bound to `127.0.0.1`.
 - Every request other than `GET` and `HEAD` needs an `X-Atlas: 1` header. Another site could only send it
   after a CORS preflight, which MangaAtlas never answers.
 - Other sites may link to its pages but not embed, fetch or redirect into them (`Sec-Fetch-Site`),

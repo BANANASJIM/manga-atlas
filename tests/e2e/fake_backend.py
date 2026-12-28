@@ -208,6 +208,10 @@ class Fake:
     organizes: list[dict[str, Any]] = field(default_factory=list)  # /api/organize bodies, as sent
     favorites: dict[int, int] = field(default_factory=dict)  # work id -> when added (a counter)
     fail_favorites: bool = False  # adding or removing a favorite fails (500)
+    history: dict[int, dict[str, Any]] = field(default_factory=dict)  # manga_id -> progress entry
+    in_library: set[int] = field(default_factory=set)
+    chapter_state: dict[int, dict[str, Any]] = field(default_factory=dict)  # chapter_id -> state
+    progress_writes: list[dict[str, Any]] = field(default_factory=list)
 
     def reset(self) -> None:
         self.suwayomi_up = True
@@ -227,6 +231,10 @@ class Fake:
         self.organizes.clear()
         self.favorites.clear()
         self.fail_favorites = False
+        self.history.clear()
+        self.in_library = {int(e["manga_id"]) for e in self.shelf.entries}
+        self.chapter_state.clear()
+        self.progress_writes.clear()
         self.checked = {  # "stale": cached past the TTL, as the real API marks it fresh:false
             wid: [r | {"fresh": False} if w.get("stale") else r for r in self.outcome(w)]
             for wid, w in self.catalog.works.items()
@@ -528,7 +536,160 @@ class Fake:
                 {"checked_at": self.catalog.built_at, "fresh": True} | r
                 for r in self.checked.get(wid, [])
             ],
+            "progress": next((h for h in self.history.values() if h.get("work_id") == wid), None),
         }
+
+    # ---- built-in reader, history and unified favorites ----
+
+    def _manga_meta(
+        self, manga_id: int, requested_work: int | None = None
+    ) -> tuple[dict[str, Any], dict[str, Any] | None]:
+        src_names = {s["id"]: s["name"] for s in self.catalog.sources}
+        wid = requested_work
+        title = f"漫画 #{manga_id}"
+        source_id = self.catalog.sources[0]["id"] if self.catalog.sources else ""
+        for w in self.catalog.works.values():
+            for row in self.outcome(w):
+                if row.get("manga_id") == manga_id:
+                    wid = wid if wid is not None else w["id"]
+                    title = row.get("title") or w["title"]
+                    source_id = row["source"]
+                    break
+        for e in self.shelf.entries:
+            if int(e["manga_id"]) == manga_id:
+                title = e["title"]
+                wid = wid if wid is not None else e.get("work_id")
+                break
+        w = self.catalog.works.get(wid) if wid is not None else None
+        work_info = (
+            {
+                "id": w["id"],
+                "title": w["title"],
+                "name": w["name"],
+                "cover": f"/cover/{w['id']}",
+                "favorite": w["id"] in self.favorites,
+            }
+            if w is not None
+            else None
+        )
+        cover = work_info["cover"] if work_info else f"/api/reader/manga/{manga_id}/thumbnail"
+        return (
+            {
+                "id": manga_id,
+                "title": title,
+                "author": None,
+                "source_id": source_id,
+                "source_name": src_names.get(source_id, source_id),
+                "in_library": manga_id in self.in_library,
+                "initialized": True,
+                "cover": cover,
+            },
+            work_info,
+        )
+
+    def chapters_for(self, manga_id: int) -> list[dict[str, Any]]:
+        out = []
+        for idx in (1, 2, 3):
+            cid = manga_id * 10 + idx
+            st = self.chapter_state.get(cid, {})
+            out.append(
+                {
+                    "id": cid,
+                    "manga_id": manga_id,
+                    "name": f"第{idx}话",
+                    "chapter_number": float(idx),
+                    "source_order": idx,
+                    "upload_date": self.catalog.built_at,
+                    "is_read": bool(st.get("is_read", False)),
+                    "last_page_read": int(st.get("page", 0)),
+                    "last_read_at": st.get("read_at"),
+                    "page_count": 3,
+                    "is_bookmarked": False,
+                    "scanlator": None,
+                }
+            )
+        return out
+
+    def reader_manga(self, manga_id: int, requested_work: int | None = None) -> dict[str, Any]:
+        manga_info, work_info = self._manga_meta(manga_id, requested_work)
+        chapters = self.chapters_for(manga_id)
+        prog = self.history.get(manga_id)
+        resume = chapters[0]["id"]
+        if prog:
+            idx = next((i for i, c in enumerate(chapters) if c["id"] == prog["chapter_id"]), 0)
+            if prog.get("is_read") and idx + 1 < len(chapters):
+                resume = chapters[idx + 1]["id"]
+            else:
+                resume = chapters[idx]["id"]
+        return {
+            "manga": manga_info,
+            "work": work_info,
+            "chapters": chapters,
+            "resume_chapter_id": resume,
+            "progress": prog,
+        }
+
+    def reader_pages(
+        self, chapter_id: int, manga_id: int | None = None, requested_work: int | None = None
+    ) -> dict[str, Any]:
+        mid = manga_id if manga_id is not None else chapter_id // 10
+        payload = self.reader_manga(mid, requested_work)
+        chapters = payload["chapters"]
+        idx = next((i for i, c in enumerate(chapters) if c["id"] == chapter_id), 0)
+        ch = chapters[idx]
+        order = ch["source_order"]
+        return {
+            **payload,
+            "chapter": ch,
+            "pages": [f"/api/reader/manga/{mid}/chapter/{order}/page/{p}" for p in range(3)],
+            "prev_chapter_id": chapters[idx - 1]["id"] if idx > 0 else None,
+            "next_chapter_id": chapters[idx + 1]["id"] if idx + 1 < len(chapters) else None,
+        }
+
+    def favorites_hub(self) -> dict[str, Any]:
+        ordered = sorted(self.favorites.items(), key=lambda kv: -kv[1])
+        src_names = {s["id"]: s["name"] for s in self.catalog.sources}
+        favs = []
+        for wid, _ in ordered:
+            w = self.catalog.works[wid]
+            rows = self.checked.get(wid) or []
+            best = next(
+                (
+                    {
+                        "manga_id": r["manga_id"],
+                        "source": r["source"],
+                        "source_name": src_names.get(r["source"], r["source"]),
+                        "state": r["state"],
+                    }
+                    for r in rows
+                    if r.get("state") in READABLE and r.get("manga_id") is not None
+                ),
+                None,
+            )
+            prog = next((h for h in self.history.values() if h.get("work_id") == wid), None)
+            favs.append(
+                self.result(w)
+                | {"added_at": self.catalog.built_at, "best_manga": best, "progress": prog}
+            )
+        shelf = []
+        if self.suwayomi_up:
+            for e in self.shelf.entries:
+                mid = int(e["manga_id"])
+                wid = e.get("work_id")
+                shelf.append(
+                    {
+                        "manga_id": mid,
+                        "title": e["title"],
+                        "author": None,
+                        "source_id": "zh-a",
+                        "source_name": src_names.get("zh-a", "中文源甲"),
+                        "work_id": wid,
+                        "cover": f"/cover/{wid}" if wid else f"/api/reader/manga/{mid}/thumbnail",
+                        "unread_count": 3,
+                        "progress": self.history.get(mid),
+                    }
+                )
+        return {"favorites": favs, "library": shelf}
 
     # ---- 整理书架 ----
 
@@ -739,6 +900,10 @@ def create_app(fake: Fake) -> FastAPI:
             return JSONResponse({"error": "Suwayomi unreachable"}, status_code=503)
         return fake.organize(body["tags"], bool(body.get("apply")))
 
+    @app.get("/api/favorites")
+    def api_favorites_hub() -> dict[str, Any]:
+        return fake.favorites_hub()
+
     @app.put("/api/favorites/{wid}", status_code=204)
     def api_favorite(wid: int) -> None:
         if wid not in works:
@@ -752,6 +917,108 @@ def create_app(fake: Fake) -> FastAPI:
         if fake.fail_favorites:
             raise HTTPException(status_code=500)
         fake.favorites.pop(wid, None)
+
+    @app.get("/api/reader/manga/{manga_id}", response_model=None)
+    def api_reader_manga(manga_id: int, work: int | None = None) -> dict[str, Any] | JSONResponse:
+        if not fake.suwayomi_up:
+            return JSONResponse({"error": "Suwayomi unreachable"}, status_code=503)
+        return fake.reader_manga(manga_id, work)
+
+    @app.post("/api/reader/manga/{manga_id}/refresh", response_model=None)
+    def api_reader_refresh(manga_id: int, work: int | None = None) -> dict[str, Any] | JSONResponse:
+        if not fake.suwayomi_up:
+            return JSONResponse({"error": "Suwayomi unreachable"}, status_code=503)
+        return fake.reader_manga(manga_id, work)
+
+    @app.post("/api/reader/chapter/{chapter_id}/pages", response_model=None)
+    async def api_reader_pages(
+        chapter_id: int, request: Request, work: int | None = None
+    ) -> dict[str, Any] | JSONResponse:
+        if not fake.suwayomi_up:
+            return JSONResponse({"error": "Suwayomi unreachable"}, status_code=503)
+        body = json.loads(await request.body() or b"{}")
+        return fake.reader_pages(chapter_id, body.get("manga_id"), work)
+
+    @app.get("/api/reader/manga/{manga_id}/chapter/{ch_idx}/page/{pg_idx}")
+    def api_reader_page_img(manga_id: int, ch_idx: int, pg_idx: int) -> Response:
+        svg = (
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 840">'
+            '<rect width="600" height="840" fill="#23262e"/>'
+            '<rect x="20" y="20" width="560" height="800" fill="none"'
+            ' stroke="#8c3585" stroke-width="4"/>'
+            '<text x="300" y="420" fill="#fff" font-size="36" text-anchor="middle">'
+            f"M{manga_id} · Ch{ch_idx} · P{pg_idx + 1}</text></svg>"
+        )
+        return Response(svg, media_type="image/svg+xml")
+
+    @app.get("/api/reader/manga/{manga_id}/thumbnail")
+    def api_reader_thumb(manga_id: int) -> Response:
+        svg = (
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 250 350">'
+            '<rect width="250" height="350" fill="#5d3a9e"/>'
+            '<text x="125" y="185" fill="#fff" font-size="24" text-anchor="middle">'
+            f"#{manga_id}</text></svg>"
+        )
+        return Response(svg, media_type="image/svg+xml")
+
+    @app.put("/api/reader/chapter/{chapter_id}/progress")
+    async def api_reader_progress(chapter_id: int, request: Request) -> dict[str, Any]:
+        body = await request.json()
+        fake.progress_writes.append({"chapter_id": chapter_id, **body})
+        now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        mid = int(body["manga_id"])
+        wid = body.get("work_id")
+        manga_info, work_info = fake._manga_meta(mid, wid)
+        fake.chapter_state[chapter_id] = {
+            "page": int(body.get("page", 0)),
+            "is_read": bool(body.get("is_read", False)),
+            "read_at": now,
+        }
+        entry = {
+            "manga_id": mid,
+            "work_id": work_info["id"] if work_info else None,
+            "title": (work_info["title"] if work_info else body.get("title"))
+            or manga_info["title"],
+            "manga_title": manga_info["title"],
+            "source_id": body.get("source_id") or manga_info["source_id"],
+            "source_name": manga_info["source_name"],
+            "chapter_id": chapter_id,
+            "chapter_name": body.get("chapter_name") or f"第{chapter_id % 10}话",
+            "chapter_number": body.get("chapter_number"),
+            "page": int(body.get("page", 0)),
+            "page_count": int(body.get("page_count", 3)),
+            "is_read": bool(body.get("is_read", False)),
+            "read_at": now,
+            "cover": manga_info["cover"],
+            "favorite": bool(work_info and work_info["id"] in fake.favorites),
+            "in_library": mid in fake.in_library,
+        }
+        fake.history[mid] = entry
+        return {"ok": True, "synced": fake.suwayomi_up, "progress": entry}
+
+    @app.put("/api/reader/manga/{manga_id}/library", response_model=None)
+    async def api_reader_library(manga_id: int, request: Request) -> dict[str, Any] | JSONResponse:
+        if not fake.suwayomi_up:
+            return JSONResponse({"error": "Suwayomi unreachable"}, status_code=503)
+        in_lib = bool((await request.json()).get("in_library"))
+        if in_lib:
+            fake.in_library.add(manga_id)
+        else:
+            fake.in_library.discard(manga_id)
+        return {"manga_id": manga_id, "in_library": in_lib}
+
+    @app.get("/api/history")
+    def api_history() -> dict[str, Any]:
+        items = sorted(fake.history.values(), key=lambda it: it["read_at"], reverse=True)
+        return {"items": items}
+
+    @app.delete("/api/history/{manga_id}", status_code=204)
+    def api_history_delete(manga_id: int) -> None:
+        fake.history.pop(manga_id, None)
+
+    @app.delete("/api/history", status_code=204)
+    def api_history_clear() -> None:
+        fake.history.clear()
 
     @app.get("/api/read/{manga_id}")
     def api_read(manga_id: int, request: Request) -> RedirectResponse:

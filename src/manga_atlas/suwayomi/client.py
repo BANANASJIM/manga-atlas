@@ -1,9 +1,9 @@
-"""Async GraphQL client: the only code that talks to Suwayomi.
+"""Async GraphQL and image client: the only code that talks to Suwayomi.
 
-Searching is fetchSourceManga (Suwayomi caches what it returns; we never add to the library).
-A details call brings the entry's chapter list along, and opening an entry that still has none
-fetches it (fetchChapters): both fill that cache the same way. Writes are limited to creating
-categories and adding library entries to them, and only the organize "apply" path calls those.
+Searching is fetchSourceManga (Suwayomi caches what it returns; we never add to the library unless
+the user asks). Details and reader calls fetch chapters/pages and sync reading progress. Category
+writes happen only when organize "apply" runs. Image reads are restricted to manga thumbnails and
+chapter page paths.
 """
 
 from __future__ import annotations
@@ -17,8 +17,25 @@ import httpx
 
 GRAPHQL_PATH = "/api/graphql"
 _FETCH_PREFIX = re.compile(r"^Exception while fetching data \([^)]*\) : ")
+PAGE_PATH_RE = re.compile(r"\A/api/v1/manga/([0-9]+)/chapter/([0-9]+)/page/([0-9]+)\Z")
+IMAGE_PATH_RE = re.compile(r"\A/api/v1/manga/[0-9]+/(?:thumbnail|chapter/[0-9]+/page/[0-9]+)\Z")
+SAFE_IMAGE_TYPES = frozenset(
+    {
+        "image/jpeg",
+        "image/png",
+        "image/webp",
+        "image/gif",
+        "image/avif",
+        "image/bmp",
+        "image/jxl",
+    }
+)
 
 _MANGA_FIELDS = "id title author artist sourceId"
+_CHAPTER_FIELDS = (
+    "id mangaId name chapterNumber sourceOrder uploadDate isRead lastPageRead lastReadAt"
+    " pageCount isBookmarked scanlator"
+)
 _SEARCH = (
     "mutation Search($input: FetchSourceMangaInput!) {"
     f" fetchSourceManga(input: $input) {{ mangas {{ {_MANGA_FIELDS} }} }} }}"
@@ -31,13 +48,40 @@ _MANGA_STATE = (
     "query MangaState($id: Int!) {"
     " manga(id: $id) { sourceId initialized chapters { totalCount } } }"
 )
+_CHAPTER_SOURCE = "query ChapterSource($id: Int!) { chapter(id: $id) { manga { sourceId } } }"
+_MANGA_CHAPTERS = (
+    "query MangaChapters($id: Int!) {"
+    f" manga(id: $id) {{ {_MANGA_FIELDS} inLibrary initialized thumbnailUrl }}"
+    " chapters(condition: {mangaId: $id}, orderBy: SOURCE_ORDER, orderByType: ASC) {"
+    f" nodes {{ {_CHAPTER_FIELDS} }} }} }}"
+)
 _FETCH_CHAPTERS = (
     "mutation FetchChapters($input: FetchChaptersInput!) {"
     " fetchChapters(input: $input) { chapters { id } } }"
 )
+_FETCH_PAGES = (
+    "mutation FetchChapterPages($input: FetchChapterPagesInput!) {"
+    f" fetchChapterPages(input: $input) {{ chapter {{ {_CHAPTER_FIELDS} }} pages }} }}"
+)
+_UPDATE_CHAPTER = (
+    "mutation UpdateChapter($input: UpdateChapterInput!) {"
+    " updateChapter(input: $input) { chapter { id } } }"
+)
+_UPDATE_MANGA = (
+    "mutation UpdateManga($input: UpdateMangaInput!) {"
+    " updateManga(input: $input) { manga { id inLibrary } } }"
+)
+_RECENT_CHAPTERS = (
+    "query RecentChapters($first: Int!) {"
+    ' chapters(orderBy: LAST_READ_AT, orderByType: DESC, filter: {lastReadAt: {greaterThan: "0"}},'
+    f" first: $first) {{ nodes {{ {_CHAPTER_FIELDS}"
+    " manga { id title sourceId thumbnailUrl inLibrary } } } }"
+)
 _LIBRARY = (
     "query Library { mangas(condition: {inLibrary: true}) { nodes {"
-    " id title author artist sourceId categories { nodes { id } } } } }"
+    " id title author artist sourceId unreadCount thumbnailUrl"
+    " categories { nodes { id } }"
+    " lastReadChapter { id name lastPageRead pageCount lastReadAt isRead } } } }"
 )
 _CATEGORIES = "query Categories { categories { nodes { id name } } }"
 _CREATE_CATEGORY = (
@@ -100,6 +144,56 @@ class MangaState:
 
 
 @dataclass(frozen=True)
+class Chapter:
+    id: int
+    manga_id: int
+    name: str
+    chapter_number: float
+    source_order: int
+    upload_date: int
+    is_read: bool
+    last_page_read: int
+    last_read_at: int
+    page_count: int
+    is_bookmarked: bool = False
+    scanlator: str | None = None
+
+
+@dataclass(frozen=True)
+class ReaderManga:
+    id: int
+    title: str
+    author: str | None
+    artist: str | None
+    source_id: str
+    in_library: bool
+    initialized: bool
+    thumbnail_url: str
+    chapters: tuple[Chapter, ...]
+
+    @property
+    def creators(self) -> str | None:
+        names = [n for n in (self.author, self.artist) if n]
+        return ", ".join(dict.fromkeys(names)) or None
+
+
+@dataclass(frozen=True)
+class ChapterPages:
+    chapter: Chapter
+    pages: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class RecentRead:
+    chapter: Chapter
+    manga_id: int
+    manga_title: str
+    source_id: str
+    in_library: bool
+    thumbnail_url: str
+
+
+@dataclass(frozen=True)
 class LibraryManga:
     id: int
     title: str
@@ -107,6 +201,14 @@ class LibraryManga:
     artist: str | None
     source_id: str
     category_ids: tuple[int, ...]
+    unread_count: int = 0
+    thumbnail_url: str = ""
+    last_read_chapter_id: int | None = None
+    last_read_chapter_name: str = ""
+    last_read_page: int = 0
+    last_read_page_count: int = 0
+    last_read_at: int = 0
+    last_read_is_read: bool = False
 
     @property
     def creators(self) -> str | None:
@@ -143,11 +245,69 @@ class SuwayomiAPI(SourceAPI, Protocol):
 
     async def manga_state(self, manga_id: int) -> MangaState: ...
 
+    async def chapter_source(self, chapter_id: int) -> str: ...
+
+    async def manga_chapters(self, manga_id: int) -> ReaderManga: ...
+
+    async def fetch_chapter_pages(self, chapter_id: int) -> ChapterPages: ...
+
+    async def update_chapter(
+        self,
+        chapter_id: int,
+        *,
+        last_page_read: int | None = None,
+        is_read: bool | None = None,
+        is_bookmarked: bool | None = None,
+    ) -> None: ...
+
+    async def set_in_library(self, manga_id: int, in_library: bool) -> None: ...
+
+    async def recent_chapters(self, limit: int = 50) -> list[RecentRead]: ...
+
+    async def fetch_image(
+        self, path: str, *, timeout: float | None = None
+    ) -> tuple[bytes, str]: ...
+
     async def source_exists(self, source_id: str) -> bool: ...
 
     async def ping(self) -> str: ...
 
     async def aclose(self) -> None: ...
+
+
+def _as_int(value: Any, default: int = 0) -> int:
+    if value is None:
+        return default
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _as_float(value: Any, default: float = -1.0) -> float:
+    if value is None:
+        return default
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _chapter(d: dict[str, Any]) -> Chapter:
+    return Chapter(
+        id=int(d["id"]),
+        manga_id=int(d["mangaId"]),
+        name=str(d.get("name") or ""),
+        chapter_number=_as_float(d.get("chapterNumber"), -1.0),
+        source_order=_as_int(d.get("sourceOrder"), 0),
+        upload_date=_as_int(d.get("uploadDate"), 0),
+        is_read=bool(d.get("isRead")),
+        last_page_read=_as_int(d.get("lastPageRead"), 0),
+        last_read_at=_as_int(d.get("lastReadAt"), 0),
+        page_count=_as_int(d.get("pageCount"), -1),
+        is_bookmarked=bool(d.get("isBookmarked")),
+        scanlator=d.get("scanlator") or None,
+    )
 
 
 def _manga(d: dict[str, Any]) -> SourceManga:
@@ -288,26 +448,152 @@ class SuwayomiClient:
     async def manga_state(self, manga_id: int) -> MangaState:
         """Whether Suwayomi has initialized an entry, and how many chapters it holds."""
         data = await self._call(_MANGA_STATE, {"id": manga_id})
-        m = data["manga"]
+        m = data.get("manga")
+        if not isinstance(m, dict):
+            raise MangaGone(f"manga {manga_id} not found")
         return MangaState(
             source_id=str(m["sourceId"]),
             initialized=bool(m["initialized"]),
             chapter_count=int(m["chapters"]["totalCount"]),
         )
 
+    async def chapter_source(self, chapter_id: int) -> str:
+        """Resolve a chapter's Suwayomi source id from Suwayomi's own database."""
+        data = await self._call(_CHAPTER_SOURCE, {"id": chapter_id})
+        ch = data.get("chapter")
+        manga = ch.get("manga") if isinstance(ch, dict) else None
+        if not isinstance(manga, dict) or not manga.get("sourceId"):
+            raise MangaGone(f"chapter {chapter_id} not found")
+        return str(manga["sourceId"])
+
+    async def manga_chapters(self, manga_id: int) -> ReaderManga:
+        """Manga metadata and cached chapter list from Suwayomi's own database."""
+        data = await self._call(_MANGA_CHAPTERS, {"id": manga_id})
+        m = data.get("manga")
+        if not isinstance(m, dict):
+            raise MangaGone(f"manga {manga_id} not found")
+        chapters = tuple(_chapter(node) for node in data["chapters"]["nodes"])
+        return ReaderManga(
+            id=int(m["id"]),
+            title=m.get("title") or "",
+            author=m.get("author") or None,
+            artist=m.get("artist") or None,
+            source_id=str(m.get("sourceId") or ""),
+            in_library=bool(m.get("inLibrary")),
+            initialized=bool(m.get("initialized")),
+            thumbnail_url=str(m.get("thumbnailUrl") or ""),
+            chapters=chapters,
+        )
+
+    async def fetch_chapter_pages(self, chapter_id: int) -> ChapterPages:
+        """Ask Suwayomi for a chapter's page paths (reaches the source on cache miss)."""
+        variables = {"input": {"chapterId": chapter_id}}
+        try:
+            data = await self._call(_FETCH_PAGES, variables, reaches_source=True)
+        except GraphQLError as e:
+            raise self._entry_error(e) from e
+        payload = data["fetchChapterPages"]
+        pages = tuple(
+            str(p)
+            for p in payload.get("pages") or ()
+            if isinstance(p, str) and PAGE_PATH_RE.match(p)
+        )
+        return ChapterPages(chapter=_chapter(payload["chapter"]), pages=pages)
+
+    async def update_chapter(
+        self,
+        chapter_id: int,
+        *,
+        last_page_read: int | None = None,
+        is_read: bool | None = None,
+        is_bookmarked: bool | None = None,
+    ) -> None:
+        patch: dict[str, Any] = {}
+        if last_page_read is not None:
+            patch["lastPageRead"] = last_page_read
+        if is_read is not None:
+            patch["isRead"] = is_read
+        if is_bookmarked is not None:
+            patch["isBookmarked"] = is_bookmarked
+        if patch:
+            await self._call(_UPDATE_CHAPTER, {"input": {"id": chapter_id, "patch": patch}})
+
+    async def set_in_library(self, manga_id: int, in_library: bool) -> None:
+        await self._call(
+            _UPDATE_MANGA, {"input": {"id": manga_id, "patch": {"inLibrary": in_library}}}
+        )
+
+    async def recent_chapters(self, limit: int = 50) -> list[RecentRead]:
+        data = await self._call(_RECENT_CHAPTERS, {"first": limit})
+        out: list[RecentRead] = []
+        for node in data["chapters"]["nodes"]:
+            m = node.get("manga") or {}
+            if not m or m.get("id") is None:
+                continue
+            out.append(
+                RecentRead(
+                    chapter=_chapter(node),
+                    manga_id=int(m["id"]),
+                    manga_title=str(m.get("title") or ""),
+                    source_id=str(m.get("sourceId") or ""),
+                    in_library=bool(m.get("inLibrary")),
+                    thumbnail_url=str(m.get("thumbnailUrl") or ""),
+                )
+            )
+        return out
+
+    async def fetch_image(self, path: str, *, timeout: float | None = None) -> tuple[bytes, str]:
+        """Fetch one manga thumbnail or chapter page raster image from Suwayomi."""
+        if not IMAGE_PATH_RE.fullmatch(path):
+            raise ValueError(f"unsupported Suwayomi image path: {path}")
+        try:
+            response = await self._http.get(path, timeout=timeout or self._source_timeout)
+        except (httpx.ConnectError, httpx.ConnectTimeout) as e:
+            raise SuwayomiUnavailable(f"cannot connect to {self.base_url}") from e
+        except httpx.TimeoutException as e:
+            raise SourceTimeout("image timed out") from e
+        except httpx.HTTPError as e:
+            raise SuwayomiUnavailable(f"{type(e).__name__}: {e}") from e
+        if response.status_code == 404:
+            raise MangaGone("image not found")
+        if response.status_code != 200:
+            raise SourceFailure(f"HTTP {response.status_code}")
+        ctype = response.headers.get("content-type", "").split(";")[0].strip().lower()
+        if ctype == "image/jpg":
+            ctype = "image/jpeg"
+        if ctype not in SAFE_IMAGE_TYPES:
+            raise SourceFailure(f"unsupported image type: {ctype or 'none'}")
+        head = response.content[:32].lstrip()
+        if not head or head.startswith(b"<"):
+            raise SourceFailure("invalid raster image payload")
+        return response.content, ctype
+
     async def library(self) -> list[LibraryManga]:
         data = await self._call(_LIBRARY)
-        return [
-            LibraryManga(
-                id=int(m["id"]),
-                title=m.get("title") or "",
-                author=m.get("author") or None,
-                artist=m.get("artist") or None,
-                source_id=str(m.get("sourceId") or ""),
-                category_ids=tuple(int(c["id"]) for c in m["categories"]["nodes"]),
+        out: list[LibraryManga] = []
+        for m in data["mangas"]["nodes"]:
+            last = m.get("lastReadChapter") or {}
+            out.append(
+                LibraryManga(
+                    id=int(m["id"]),
+                    title=m.get("title") or "",
+                    author=m.get("author") or None,
+                    artist=m.get("artist") or None,
+                    source_id=str(m.get("sourceId") or ""),
+                    category_ids=tuple(int(c["id"]) for c in m["categories"]["nodes"]),
+                    unread_count=_as_int(m.get("unreadCount"), 0),
+                    thumbnail_url=str(m.get("thumbnailUrl") or ""),
+                    last_read_chapter_id=_as_int(last.get("id"))
+                    if last.get("id") is not None
+                    else None,
+                    last_read_chapter_name=str(last.get("name") or ""),
+                    last_read_page=_as_int(last.get("lastPageRead"), 0),
+                    last_read_page_count=_as_int(last.get("pageCount"), 0),
+                    last_read_at=_as_int(last.get("lastReadAt"), 0),
+                    last_read_is_read=bool(last.get("isRead")),
+                )
             )
-            for m in data["mangas"]["nodes"]
-        ]
+        return out
 
     async def categories(self) -> list[Category]:
         data = await self._call(_CATEGORIES)

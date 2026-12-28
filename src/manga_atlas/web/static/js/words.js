@@ -12,16 +12,32 @@ export const clock = (v) => {
   const d = asDate(v);
   return Number.isNaN(d.getTime()) ? '' : `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
+export const relTime = (v) => {
+  const d = asDate(v);
+  const ms = d.getTime();
+  if (Number.isNaN(ms)) return '';
+  const diff = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+  if (diff < 60) return '刚刚';
+  if (diff < 3600) return `${Math.floor(diff / 60)} 分钟前`;
+  if (diff < 86400) return `${Math.floor(diff / 3600)} 小时前`;
+  if (diff < 86400 * 7) return `${Math.floor(diff / 86400)} 天前`;
+  return shortDate(d);
+};
 
 const TAG_STATE = { off: '未选', inc: '已包含', exc: '已排除' };
 
 export const W = {
   brand: 'MangaAtlas',
   home: 'MangaAtlas 首页',
+  nav: { browse: '发现', favorites: '收藏', history: '历史' },
+  navLabel: '主导航',
+  tabbarLabel: '底部导航',
   searchPlaceholder: '搜作品、作者、标签',
   searchLabel: '搜索',
   readOnly: '只看能读',
   favOnly: '只看收藏',
+  done: '完成',
+  close: '关闭',
   // The work page's 收藏 toggle, by state; the star "on" also marks a favorite's card.
   fav: {
     label: { off: '收藏', on: '已收藏' },
@@ -184,5 +200,70 @@ export const W = {
     updated: (d) => `更新于 ${d}`,
     notFound: '无此作品',
     toResults: '去浏览',
+    continueRead: (ch) => (ch ? `继续阅读 · ${ch}` : '继续阅读'),
+  },
+
+  favorites: {
+    title: '收藏与书架',
+    myFavs: '我的收藏',
+    shelf: 'Suwayomi 书架',
+    browseFavs: '在浏览页筛选',
+    empty: '还没有收藏的作品',
+    emptyHint: '在作品页点 ☆ 收藏，或把漫画加入书架',
+    toBrowse: '去发现漫画',
+    unfav: '取消收藏',
+    readNow: '阅读',
+    continueRead: '继续',
+    unread: (n) => `未读 ${fmt(n)} 话`,
+    workLink: '作品页',
+    added: (d) => `收藏于 ${d}`,
+  },
+
+  history: {
+    title: '阅读历史',
+    clear: '清空历史',
+    confirmClear: '确定清空阅读历史？',
+    empty: '还没有阅读记录',
+    emptyHint: '打开任意漫画章节阅读后会自动记在这里',
+    toBrowse: '去发现漫画',
+    continueRead: '继续阅读',
+    remove: '移除记录',
+    finished: '已读完',
+    pageAt: (p, total) => (total > 0 ? `第 ${fmt(p + 1)} / ${fmt(total)} 页` : `第 ${fmt(p + 1)} 页`),
+    workLink: '详情',
+  },
+
+  reader: {
+    backWork: '返回作品',
+    backChapters: '章节目录',
+    chapters: '章节',
+    chapterCount: (n) => `${fmt(n)} 话`,
+    startRead: '开始阅读',
+    continueRead: (name) => (name ? `继续 · ${name}` : '继续阅读'),
+    refresh: '刷新章节',
+    refreshing: '刷新中…',
+    orderAsc: '正序',
+    orderDesc: '倒序',
+    emptyChapters: '暂无章节',
+    loadingChapters: '正在加载章节…',
+    loadingPages: '正在加载图片…',
+    pageFailed: '图片加载失败',
+    retryPage: '点击重试',
+    inLibrary: '已在书架',
+    addLibrary: '加入书架',
+    prevChapter: '上一话',
+    nextChapter: '下一话',
+    noPrev: '已是第一话',
+    noNext: '已是最新话',
+    chapterDone: '本话已读完',
+    modeLabel: '阅读方式',
+    modes: { vertical: '条漫竖滚', rtl: '日漫右→左', ltr: '单页左→右' },
+    fitLabel: '画面宽度',
+    fits: { width: '适应宽', height: '适应高', compact: '适中' },
+    settings: '阅读设置',
+    pageProgress: (i, n) => `${fmt(i)} / ${fmt(n)}`,
+    readTag: '已读',
+    readingTag: (p, total) => (total > 0 ? `${fmt(p + 1)}/${fmt(total)} 页` : `第 ${fmt(p + 1)} 页`),
+    suwayomiDown: 'Suwayomi 连不上，暂无法读取章节与图片',
   },
 };

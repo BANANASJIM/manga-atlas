@@ -2,11 +2,16 @@
 
 from manga_atlas.config import Settings
 from manga_atlas.suwayomi.client import (
+    PAGE_PATH_RE,
     Category,
+    Chapter,
+    ChapterPages,
     GraphQLError,
     LibraryManga,
     MangaGone,
     MangaState,
+    ReaderManga,
+    RecentRead,
     SourceAPI,
     SourceFailure,
     SourceManga,
@@ -31,11 +36,16 @@ def client_for(settings: Settings) -> SuwayomiClient:
 
 
 __all__ = [
+    "PAGE_PATH_RE",
     "Category",
+    "Chapter",
+    "ChapterPages",
     "GraphQLError",
     "LibraryManga",
     "MangaGone",
     "MangaState",
+    "ReaderManga",
+    "RecentRead",
     "SourceAPI",
     "SourceFailure",
     "SourceManga",

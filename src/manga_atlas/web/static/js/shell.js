@@ -1,9 +1,22 @@
-// The page frame from index.html: header, search box, banner. Copy comes from words.js.
+// The page frame from index.html: header, search box, navigation tabs, banner. Copy comes from words.js.
 
-import { icon } from './dom.js';
+import { fill, h, icon } from './dom.js';
 import { W } from './words.js';
 
 const $ = (id) => document.getElementById(id);
+const LOOPBACK = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
+
+// Whether the browser on this device can reach `url` (a 127.0.0.1 Suwayomi link only works locally).
+export function canReachSuwayomi(url) {
+  if (!url) return false;
+  try {
+    const target = new URL(url, location.origin);
+    if (LOOPBACK.has(target.hostname) && !LOOPBACK.has(location.hostname)) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export const shell = {
   app: $('app'),
@@ -17,12 +30,14 @@ export const shell = {
   favWrap: $('fav-wrap'),
   suwa: $('suwa'),
   banner: $('banner'),
+  topNav: $('top-nav'),
+  tabbar: $('tabbar'),
 
   setQuery(value) {
     this.input.value = value;
   },
 
-  // The 只看能读 and 只看收藏 switches follow the browse state `s`; null (the work page) hides them.
+  // The 只看能读 and 只看收藏 switches follow the browse state `s`; null hides them.
   setSwitches(s) {
     this.read.checked = Boolean(s?.read);
     this.fav.checked = Boolean(s?.fav);
@@ -30,9 +45,29 @@ export const shell = {
     this.favWrap.hidden = !s;
   },
 
+  setActiveTab(tab) {
+    for (const el of document.querySelectorAll('[data-tab]')) {
+      const on = el.dataset.tab === tab;
+      el.classList.toggle('active', on);
+      if (on) el.setAttribute('aria-current', 'page');
+      else el.removeAttribute('aria-current');
+    }
+  },
+
+  setReaderMode(on) {
+    document.body.classList.toggle('in-reader', Boolean(on));
+  },
+
   setStatus(st) {
-    this.suwa.hidden = !st.url;
-    if (st.url) this.suwa.href = st.url;
+    const reachableUrl = canReachSuwayomi(st.url);
+    this.suwa.hidden = !st.url && st.reachable == null;
+    if (reachableUrl) {
+      this.suwa.href = st.url;
+      this.suwa.querySelector('.suwa-name').textContent = W.outbound(W.suwayomi);
+    } else {
+      this.suwa.removeAttribute('href');
+      this.suwa.querySelector('.suwa-name').textContent = W.suwayomi;
+    }
     this.suwa.dataset.state = st.reachable === true ? 'ok' : st.reachable === false ? 'down' : 'unknown';
     this.suwa.title = st.reachable === true ? W.suwayomiOk : st.reachable === false ? W.suwayomiDown : '';
     this.banner.hidden = st.reachable !== false;
@@ -55,4 +90,18 @@ export function initShell() {
   shell.favWrap.title = W.favOnly;
   shell.suwa.querySelector('.suwa-name').textContent = W.outbound(W.suwayomi);
   shell.banner.textContent = W.banner;
+
+  shell.topNav?.setAttribute('aria-label', W.navLabel);
+  shell.tabbar?.setAttribute('aria-label', W.tabbarLabel);
+  const tabs = [
+    ['browse', 'compass', W.nav.browse],
+    ['favorites', 'star', W.nav.favorites],
+    ['history', 'clock', W.nav.history],
+  ];
+  for (const [key, iconName, label] of tabs) {
+    const top = shell.topNav?.querySelector(`[data-tab="${key}"]`);
+    if (top) fill(top, label);
+    const bot = shell.tabbar?.querySelector(`[data-tab="${key}"]`);
+    if (bot) fill(bot, icon(iconName), h('span', null, label));
+  }
 }

@@ -257,3 +257,143 @@ def test_source_exists_and_ping() -> None:
     c = client(handler)
     assert run(c.source_exists("1")) and not run(c.source_exists("2"))
     assert run(c.ping()) == "v2.4"
+
+
+def test_reader_queries_mutations_and_scoped_images() -> None:
+    ch_node = {
+        "id": 91,
+        "mangaId": 7,
+        "name": "第1话",
+        "chapterNumber": 1.0,
+        "sourceOrder": 1,
+        "uploadDate": "1784217600000",
+        "isRead": False,
+        "lastPageRead": 3,
+        "lastReadAt": "1795222412",
+        "pageCount": 20,
+        "isBookmarked": False,
+        "scanlator": None,
+    }
+    calls: list[dict[str, Any]] = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/v1/manga/7/thumbnail":
+            return httpx.Response(
+                200, content=b"\xff\xd8\xff", headers={"content-type": "image/jpg"}
+            )
+        if request.url.path == "/api/v1/manga/7/chapter/1/page/0":
+            return httpx.Response(200, content=b"\x89PNG", headers={"content-type": "image/png"})
+        if request.url.path == "/api/v1/manga/9/thumbnail":
+            return httpx.Response(404)
+        if request.url.path == "/api/v1/manga/8/thumbnail":
+            return httpx.Response(
+                200, content=b"<svg onload=alert(1)/>", headers={"content-type": "image/svg+xml"}
+            )
+        if request.url.path == "/api/v1/manga/10/thumbnail":
+            return httpx.Response(
+                200, content=b"<html>bad</html>", headers={"content-type": "image/png"}
+            )
+        if request.url.path == "/api/v1/manga/11/thumbnail":
+            return httpx.Response(302, headers={"location": "https://evil.test"})
+        body = json.loads(request.content)
+        calls.append(body)
+        q = body["query"]
+        if "ChapterSource" in q:
+            return data({"chapter": {"manga": {"sourceId": "z1"}}})
+        if "MangaChapters" in q:
+            return data(
+                {
+                    "manga": {
+                        "id": 7,
+                        "title": "终将成为你",
+                        "author": "仲谷鳰",
+                        "artist": None,
+                        "sourceId": "z1",
+                        "inLibrary": True,
+                        "initialized": True,
+                        "thumbnailUrl": "/api/v1/manga/7/thumbnail",
+                    },
+                    "chapters": {"nodes": [ch_node]},
+                }
+            )
+        if "FetchChapterPages" in q:
+            return data(
+                {
+                    "fetchChapterPages": {
+                        "chapter": ch_node,
+                        "pages": [
+                            "/api/v1/manga/7/chapter/1/page/0",
+                            "/api/graphql",  # rejected by PAGE_PATH_RE
+                        ],
+                    }
+                }
+            )
+        if "UpdateChapter" in q:
+            return data({"updateChapter": {"chapter": {"id": 91}}})
+        if "UpdateManga" in q:
+            return data({"updateManga": {"manga": {"id": 7, "inLibrary": False}}})
+        if "RecentChapters" in q:
+            return data(
+                {
+                    "chapters": {
+                        "nodes": [
+                            ch_node
+                            | {
+                                "manga": {
+                                    "id": 7,
+                                    "title": "终将成为你",
+                                    "sourceId": "z1",
+                                    "thumbnailUrl": "/api/v1/manga/7/thumbnail",
+                                    "inLibrary": True,
+                                }
+                            }
+                        ]
+                    }
+                }
+            )
+        raise AssertionError(f"unexpected query: {q}")
+
+    c = SuwayomiClient(
+        "http://suwayomi.test",
+        timeout=1,
+        source_timeout=2,
+        transport=httpx.MockTransport(respond),
+    )
+    assert run(c.chapter_source(91)) == "z1"
+    rm = run(c.manga_chapters(7))
+    assert rm.title == "终将成为你" and rm.in_library is True and len(rm.chapters) == 1
+    assert rm.chapters[0].last_page_read == 3
+
+    cp = run(c.fetch_chapter_pages(91))
+    assert cp.pages == ("/api/v1/manga/7/chapter/1/page/0",)
+
+    run(c.update_chapter(91, last_page_read=5, is_read=True))
+    assert calls[-1]["variables"]["input"] == {
+        "id": 91,
+        "patch": {"lastPageRead": 5, "isRead": True},
+    }
+    run(c.set_in_library(7, False))
+    assert calls[-1]["variables"]["input"] == {"id": 7, "patch": {"inLibrary": False}}
+
+    recent = run(c.recent_chapters(10))
+    assert len(recent) == 1 and recent[0].manga_id == 7
+
+    assert run(c.fetch_image("/api/v1/manga/7/thumbnail")) == (b"\xff\xd8\xff", "image/jpeg")
+    assert run(c.fetch_image("/api/v1/manga/7/chapter/1/page/0")) == (b"\x89PNG", "image/png")
+    with pytest.raises(MangaGone):
+        run(c.fetch_image("/api/v1/manga/9/thumbnail"))
+    for bad_img in (
+        "/api/v1/manga/8/thumbnail",
+        "/api/v1/manga/10/thumbnail",
+        "/api/v1/manga/11/thumbnail",
+    ):
+        with pytest.raises(SourceFailure):
+            run(c.fetch_image(bad_img))
+    for bad in (
+        "/api/graphql",
+        "/api/v1/manga/7/../settings",
+        "/api/v1/manga/7/thumbnail\n",
+        "https://evil.test/x.jpg",
+    ):
+        with pytest.raises(ValueError, match="unsupported"):
+            run(c.fetch_image(bad))

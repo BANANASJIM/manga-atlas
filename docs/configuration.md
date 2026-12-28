@@ -14,8 +14,10 @@ key is an error, and a list replaces the default list rather than adding to it.
 
 | Setting | What it does |
 | --- | --- |
-| `port`, `host` | Where the web app listens (`127.0.0.1:4568`). Keep `host` on the loopback address: there is no authentication. |
-| `suwayomi_url` | Your Suwayomi server (`http://127.0.0.1:4567`). |
+| `port`, `host` | Where the web app listens (`127.0.0.1:4568`). Defaults to loopback because there is no authentication. |
+| `allowed_hosts` | Extra `Host` header entries accepted alongside loopback (for trusted home LAN access, e.g. `["192.0.2.10"]`). |
+| `ssl_certfile`, `ssl_keyfile` | Optional TLS certificate and key paths (must be set together) for locally signed HTTPS (e.g. `mkcert`; include `127.0.0.1` in the certificate SANs so local `warm` verifies cleanly). |
+| `suwayomi_url` | Your Suwayomi server (`http://127.0.0.1:4567`). Keep it bound to loopback even when serving MangaAtlas on a home LAN. |
 | `data_dir` | Where the catalogue, caches and `state.db` live. |
 | `sources` | Which Suwayomi sources to check, in order (below). |
 | `jawiki_enabled`, `wikidata_zh_enabled`, `yurimiru_enabled` | Turn the extra tag and title sources off; the first build is much faster without Japanese Wikipedia and ゆりみる. |

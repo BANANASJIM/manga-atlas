@@ -14,7 +14,7 @@ import {
   TAG_SOURCES,
   USER_TAGS_VISIBLE,
 } from './settings.js';
-import { shell } from './shell.js';
+import { canReachSuwayomi, shell } from './shell.js';
 import { browseURL, cacheKey, emptyState, parseState, summarize, uniq } from './state.js';
 import { getStatus, onStatus, peekStatus, refreshStatus } from './status.js';
 import { peekResults, rememberPerson, setFavorite, setReadable } from './store.js';
@@ -63,6 +63,8 @@ export function renderWork(root, id, hstate) {
 
   shell.setQuery('');
   shell.setSwitches(null);
+  shell.setActiveTab('');
+  shell.setReaderMode(false);
 
   const offStatus = onStatus((s) => {
     status = s;
@@ -202,6 +204,23 @@ export function renderWork(root, id, hstate) {
     );
     const n = list.filter((r) => isReadable(r.state)).length;
     els.sum.textContent = n ? W.work.readableSources(n) : '';
+    if (els.resume) {
+      const p = work.progress;
+      if (p && online) {
+        fill(
+          els.resume,
+          h(
+            'a.btn.primary.where-resume-btn',
+            { href: LINKS.readChapter(p.manga_id, p.chapter_id, work.id), 'data-link': '' },
+            icon('book'),
+            W.work.continueRead(p.chapter_name),
+          ),
+        );
+        els.resume.hidden = false;
+      } else {
+        els.resume.hidden = true;
+      }
+    }
     if (focused) els.rows.querySelector(`li[data-source="${focused}"] a.read`)?.focus();
   }
 
@@ -213,9 +232,15 @@ export function renderWork(root, id, hstate) {
       h('span.src-body', null, h('b.src-name', null, r.name), h('small.src-sub', null, subText(r))),
       isTarget ? h('kbd.r-hint', { title: W.work.rHint }, W.keys.r) : null,
       canRead
-        ? extLink(LINKS.read(r.manga_id), `read${r.state === 'yes' ? '.primary' : ''}`, W.work.read, {
-            'aria-label': W.work.readLabel(r.name),
-          })
+        ? h(
+            `a.read${r.state === 'yes' ? '.primary' : ''}`,
+            {
+              href: LINKS.read(r.manga_id, work.id),
+              'data-link': '',
+              'aria-label': W.work.readLabel(r.name),
+            },
+            W.work.read,
+          )
         : null,
     );
   }
@@ -237,7 +262,7 @@ export function renderWork(root, id, hstate) {
 
   function paintFallback() {
     if (!els.fallback) return;
-    if (!status?.url) {
+    if (!canReachSuwayomi(status?.url)) {
       els.fallback.replaceChildren();
       return;
     }
@@ -517,6 +542,7 @@ export function renderWork(root, id, hstate) {
   }
 
   function wherePanel() {
+    els.resume = h('div.where-resume', { hidden: true });
     els.rows = h('ul.where-rows', { 'aria-live': 'polite' });
     els.sum = h('span.where-sum');
     els.time = h('time.where-time');
@@ -526,6 +552,7 @@ export function renderWork(root, id, hstate) {
       'aside.where',
       { 'aria-label': W.work.where },
       h('header.where-head', null, h('h2', null, W.work.where), els.sum, h('span.grow'), els.time, els.recheck),
+      els.resume,
       els.rows,
       els.fallback,
     );

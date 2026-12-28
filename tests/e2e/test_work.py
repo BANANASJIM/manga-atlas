@@ -67,13 +67,14 @@ def test_misses_fold_into_one_line(page: Page, fake: Fake) -> None:
     expect(rows.locator(".src-name")).to_have_text(["4 个源都未找到"])
 
 
-def test_read_links_go_through_the_read_route(page: Page, fake: Fake, base_url: str) -> None:
+def test_read_links_open_the_builtin_reader(page: Page, fake: Fake, base_url: str) -> None:
     suwayomi = base_url + SUWAYOMI_PATH
     page.goto("/work/101")
     read = page.locator(".where li.src.yes a.read")
-    expect(read).to_have_attribute("href", "/api/read/5101")
-    expect(read).to_have_attribute("target", "_blank")
-    expect(page.locator(".where li.src.maybe a.read")).to_have_attribute("href", "/api/read/5102")
+    expect(read).to_have_attribute("href", "/read/5101?work=101")
+    expect(page.locator(".where li.src.maybe a.read")).to_have_attribute(
+        "href", "/read/5102?work=101"
+    )
     expect(page.locator(".where li.src.no a.read")).to_have_count(0)
     expect(page.locator(".where li.src.yes .r-hint")).to_be_visible()
     search = f"{suwayomi}/sources/all/search?query="
@@ -84,11 +85,10 @@ def test_read_links_go_through_the_read_route(page: Page, fake: Fake, base_url: 
         "href", search + quote("やがて君になる", safe="")
     )
 
-    assert fake.reads == []  # nothing is asked until the link is followed
-    with page.context.expect_page() as tab:
-        read.click()
-    expect(tab.value).to_have_url(f"{suwayomi}/manga/5101")  # the route sent the tab on
-    assert fake.reads == [5101]
+    read.click()
+    page.wait_for_url("**/read/5101?work=101")
+    expect(page.locator("h1.ch-title")).to_have_text("终将成为你")
+    expect(page.locator(".ch-item")).to_have_count(3)
 
 
 def test_title_matches_and_same_title_by_another_author(page: Page, fake: Fake) -> None:
@@ -253,7 +253,7 @@ def test_slow_status_does_not_hold_up_the_work_page(page: Page, fake: Fake) -> N
     expect(page.locator("h1.work-title")).to_have_text("终将成为你", timeout=2500)
     yes = page.locator(".where li.src.yes")
     expect(yes.locator(".src-name")).to_have_text("中文源乙")  # names fill in once status arrives
-    expect(yes.locator("a.read")).to_have_attribute("href", "/api/read/5101")
+    expect(yes.locator("a.read")).to_have_attribute("href", "/read/5101?work=101")
 
 
 def test_work_without_aliases_offers_only_the_global_search(page: Page, fake: Fake) -> None:

@@ -2,7 +2,11 @@
 # respected) and keep only what you change. Every field of `Settings` in src/manga_atlas/config.py
 # can be set here; an unknown key is an error.
 
+# host = "127.0.0.1"
 # port = 4568
+# allowed_hosts = []  # extra Host header entries when serving on a trusted home LAN
+# ssl_certfile = "~/.config/manga-atlas/certs/cert.pem"
+# ssl_keyfile = "~/.config/manga-atlas/certs/key.pem"
 # suwayomi_url = "http://127.0.0.1:4567"
 # data_dir = "~/.local/share/manga-atlas"
 

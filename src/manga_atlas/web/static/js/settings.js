@@ -43,17 +43,36 @@ export const API = {
   status: '/api/status',
   checkMany: '/api/check',
   organize: '/api/organize',
+  favorites: '/api/favorites',
+  history: '/api/history',
+  historyItem: (mangaId) => `/api/history/${mangaId}`,
   work: (id) => `/api/work/${id}`,
   check: (id) => `/api/work/${id}/check`,
   favorite: (id) => `/api/favorites/${id}`,
   cover: (id) => `/cover/${id}`,
+  readerManga: (mangaId, workId) =>
+    `/api/reader/manga/${mangaId}${workId != null ? `?work=${encodeURIComponent(workId)}` : ''}`,
+  readerRefresh: (mangaId, workId) =>
+    `/api/reader/manga/${mangaId}/refresh${workId != null ? `?work=${encodeURIComponent(workId)}` : ''}`,
+  readerPages: (chapterId, workId) =>
+    `/api/reader/chapter/${chapterId}/pages${workId != null ? `?work=${encodeURIComponent(workId)}` : ''}`,
+  readerProgress: (chapterId) => `/api/reader/chapter/${chapterId}/progress`,
+  readerLibrary: (mangaId) => `/api/reader/manga/${mangaId}/library`,
 };
 
 export const NEW_TAB = { target: '_blank', rel: 'noopener' }; // attributes of a link out of the app
 
+export const READER_PREFS_KEY = 'manga-atlas.reader';
+export const PROGRESS_SAVE_MS = 700;
+export const PRELOAD_AHEAD = 3;
+
 export const LINKS = {
   bgmSubject: (id) => `https://bgm.tv/subject/${id}`,
-  read: (id) => `/api/read/${id}`, // the server sends the reader on to the entry's Suwayomi page
+  read: (mangaId, workId) =>
+    `/read/${mangaId}${workId != null ? `?work=${encodeURIComponent(workId)}` : ''}`,
+  readChapter: (mangaId, chapterId, workId) =>
+    `/read/${mangaId}/${chapterId}${workId != null ? `?work=${encodeURIComponent(workId)}` : ''}`,
+  suwayomiRead: (id) => `/api/read/${id}`,
   suwayomiSearch: (base, q) => `${base}/sources/all/search?query=${encodeURIComponent(q)}`,
   suwayomiCategory: (base, id) => `${base}/library?tab=${id}`, // that category's tab of the library
 };

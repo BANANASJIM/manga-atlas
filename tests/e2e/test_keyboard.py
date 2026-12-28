@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 from playwright.sync_api import Page, expect
 
-from .fake_backend import SUWAYOMI_PATH, Fake, Params
+from .fake_backend import Fake, Params
 from .helpers import has_query, total_text
 
 pytestmark = pytest.mark.e2e
@@ -17,9 +17,8 @@ def first_yes(fake: Fake, work_id: int) -> int:
     return next(r["manga_id"] for r in rows if r["state"] == "yes")
 
 
-def test_keyboard_flow(page: Page, fake: Fake, base_url: str) -> None:
+def test_keyboard_flow(page: Page, fake: Fake) -> None:
     ids = [it["id"] for it in fake.search(Params.parse({"t": "百合"}))["items"]]
-    suwayomi = base_url + SUWAYOMI_PATH
     page.goto("/")
     cards = page.locator(".grid a.card")
     expect(cards.first).to_be_visible()
@@ -58,18 +57,19 @@ def test_keyboard_flow(page: Page, fake: Fake, base_url: str) -> None:
 
     manga_id = first_yes(fake, ids[1])
     read = page.locator(".where li.src.yes a.read").first
-    expect(read).to_have_attribute("href", f"/api/read/{manga_id}")
-    with page.context.expect_page() as tab:
-        page.keyboard.press("r")
-    expect(tab.value).to_have_url(f"{suwayomi}/manga/{manga_id}")
+    expect(read).to_have_attribute("href", f"/read/{manga_id}?work={ids[1]}")
+    page.keyboard.press("r")
+    page.wait_for_url(f"**/read/{manga_id}?work={ids[1]}")
+    expect(page.locator(".ch-item")).to_have_count(3)
 
+    page.go_back()  # back to the work page
+    page.wait_for_url(f"**/work/{ids[1]}")
     page.go_back()  # back to the results with the last viewed work selected
     page.wait_for_url(has_query(t="百合"))
     expect(cards.nth(1)).to_be_focused()
-    with page.context.expect_page() as tab:
-        page.keyboard.press("r")  # R on a card reads the cached ✓ source directly
-    expect(tab.value).to_have_url(f"{suwayomi}/manga/{manga_id}")
-    assert fake.reads == [manga_id, manga_id]
+    page.keyboard.press("r")  # R on a card opens the built-in reader directly
+    page.wait_for_url(f"**/read/{manga_id}?work={ids[1]}")
+    expect(page.locator(".ch-item")).to_have_count(3)
 
 
 def test_arrow_down_before_the_results_arrive_waits_for_them(page: Page, fake: Fake) -> None:

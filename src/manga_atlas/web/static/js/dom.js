@@ -57,6 +57,15 @@ const ICONS = {
   left: '<path d="M10 3.5 5.5 8l4.5 4.5"/>',
   right: '<path d="M6 3.5 10.5 8 6 12.5"/>',
   refresh: '<path d="M13 8a5 5 0 1 1-1.6-3.7"/><path d="M13 2.8v2.7h-2.7"/>',
+  compass: '<circle cx="8" cy="8" r="5.5"/><path d="m10.4 5.6-1.4 3.4-3.4 1.4 1.4-3.4z"/>',
+  star: '<path d="m8 2.2 1.8 3.6 4 .6-2.9 2.8.7 4-3.6-1.9-3.6 1.9.7-4-2.9-2.8 4-.6z"/>',
+  clock: '<circle cx="8" cy="8" r="5.5"/><path d="M8 4.8V8l2.4 1.6"/>',
+  filter: '<path d="M2.5 3.5h11l-4.2 5v4l-2.6-1.3V8.5z"/>',
+  book: '<path d="M2.5 3.5h4.2A1.8 1.8 0 0 1 8 4.4a1.8 1.8 0 0 1 1.3-.9h4.2v9H9.3a1.6 1.6 0 0 0-1.3.7 1.6 1.6 0 0 0-1.3-.7H2.5z"/><path d="M8 4.4v8.8"/>',
+  settings: '<circle cx="8" cy="8" r="2.2"/><path d="M8 2.2v1.6M8 12.2v1.6M2.2 8h1.6M12.2 8h1.6M3.9 3.9l1.1 1.1M11 11l1.1 1.1M12.1 3.9 11 5M5 11l-1.1 1.1"/>',
+  trash: '<path d="M3.5 4.5h9M6 4.5V3h4v1.5M4.8 4.5l.6 8.5h5.2l.6-8.5"/>',
+  close: '<path d="M4 4l8 8M12 4l-8 8"/>',
+  bookmark: '<path d="M4.2 2.8h7.6v10.8L8 10.8l-3.8 2.8z"/>',
 };
 
 export function icon(name) {

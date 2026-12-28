@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import ssl
 from collections import Counter
 from collections.abc import AsyncIterator
 from typing import Any
@@ -26,9 +27,15 @@ async def warm_async(
     except catalog.CatalogMissing:
         print("catalogue not built: run `manga-atlas build` first")
         return 1
-    base = f"http://{settings.host}:{settings.port}"
+    scheme = "https" if settings.ssl_certfile else "http"
+    raw_host = "127.0.0.1" if settings.host in ("0.0.0.0", "::", "") else settings.host
+    target_host = f"[{raw_host}]" if ":" in raw_host and not raw_host.startswith("[") else raw_host
+    base = f"{scheme}://{target_host}:{settings.port}"
+    verify: bool | ssl.SSLContext = ssl.create_default_context() if scheme == "https" else True
     timeout = settings.app_request_timeout_s  # a page check's lines may be minutes apart
-    async with httpx.AsyncClient(base_url=base, transport=transport, timeout=timeout) as app:
+    async with httpx.AsyncClient(
+        base_url=base, transport=transport, timeout=timeout, verify=verify
+    ) as app:
         try:
             status = await app.get("/api/status")
             status.raise_for_status()
@@ -37,11 +44,17 @@ async def warm_async(
                 print(f"Suwayomi unreachable (asked the app at {base})")
                 return 1
             return await _report(_check(app, ids, int(info["check_batch_max"])))
-        except httpx.ConnectError:
-            print(
-                f"MangaAtlas is not running at {base}: start it with `manga-atlas serve`"
-                " or `systemctl --user start manga-atlas`"
-            )
+        except httpx.ConnectError as e:
+            if isinstance(e.__cause__, ssl.SSLError) or "CERTIFICATE_VERIFY_FAILED" in str(e):
+                print(
+                    f"TLS verification failed for {base}: ensure the certificate includes"
+                    " 127.0.0.1 and its CA is trusted"
+                )
+            else:
+                print(
+                    f"MangaAtlas is not running at {base}: start it with `manga-atlas serve`"
+                    " or `systemctl --user start manga-atlas`"
+                )
             return 1
         except httpx.HTTPError as e:
             print(f"the app at {base} did not answer: {e!r}")
