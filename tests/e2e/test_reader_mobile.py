@@ -217,3 +217,29 @@ def test_updates_batch_download_spread_zoom_source_switch_and_status(
     page.locator(".rd-opts-wrap .rd-opt", has_text="中文源甲").click()
     page.wait_for_url("**/read/7777/77772?work=101")
     expect(page.locator(".rd-ch")).to_have_text("第2话")
+
+
+def test_vertical_next_chapter_resets_scroll_to_page_one(page: Page, fake: Fake) -> None:
+    """Advancing from the bottom of a vertical-scroll chapter (with prefetch) starts on page 1."""
+    page.set_viewport_size(MOBILE)
+    page.goto("/read/5101/51011?work=101")
+    expect(page.locator(".rd-vertical .rd-img")).to_have_count(3)
+    # Wait for images to load so the vertical stage is tall, then scroll to the bottom end-nav.
+    page.wait_for_function(
+        "Array.from(document.querySelectorAll('.rd-vertical .rd-img')).every(i => i.complete)"
+    )
+    page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
+    expect(page.locator(".rd-page-num")).to_have_text("3 / 3")
+    assert page.evaluate("window.scrollY") > 400
+
+    # Advance to prefetched chapter 2 from the bottom button: must land at top (page 1), unread.
+    with page.expect_response("**/api/reader/chapter/51012/progress"):
+        page.locator(".rd-end-nav button", has_text="下一话").click()
+    page.wait_for_url("**/read/5101/51012?work=101")
+    expect(page.locator(".rd-ch")).to_have_text("第2话")
+    page.wait_for_timeout(200)
+    assert page.evaluate("window.scrollY") == 0
+    expect(page.locator(".rd-page-num")).to_have_text("1 / 3")
+    assert fake.chapter_state[51011]["is_read"] is True
+    assert fake.chapter_state[51012]["page"] == 0
+    assert fake.chapter_state[51012]["is_read"] is False

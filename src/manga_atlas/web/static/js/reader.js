@@ -515,6 +515,8 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
   let clickTimer = null;
   let lastSavedKey = '';
   let scrollRaf = 0;
+  let initialRaf = 0;
+  let ready = false;
   let userScrolled = false;
   let initialTargetPage = 0;
   let touchStart = null;
@@ -534,6 +536,7 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
   shell.setSwitches(null);
   shell.setActiveTab('');
   shell.setReaderMode(true);
+  window.scrollTo(0, 0);
 
   const onPageHide = () => flushProgress(true);
   const onVisibility = () => {
@@ -543,10 +546,10 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
     userScrolled = true;
   };
   const onScroll = () => {
-    if (mode !== 'vertical' || scrollRaf) return;
+    if (mode !== 'vertical' || !ready || scrollRaf) return;
     scrollRaf = requestAnimationFrame(() => {
       scrollRaf = 0;
-      updateVerticalPage();
+      if (ready && !ctrl.signal.aborted) updateVerticalPage();
     });
   };
 
@@ -563,9 +566,11 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
     onKey,
     cleanup() {
       flushProgress(true);
+      ready = false;
       clearTimeout(saveTimer);
       clearTimeout(clickTimer);
       if (scrollRaf) cancelAnimationFrame(scrollRaf);
+      if (initialRaf) cancelAnimationFrame(initialRaf);
       window.removeEventListener('pagehide', onPageHide);
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('scroll', onScroll);
@@ -611,6 +616,7 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
     const savedPage = ch.is_read ? 0 : Math.min(Math.max(0, ch.last_page_read || 0), Math.max(0, pages.length - 1));
     currentPage = savedPage;
     initialTargetPage = savedPage;
+    ready = false;
     userScrolled = false;
     nextPrefetched = false;
     zoomOn = false;
@@ -620,14 +626,31 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
     loadedPages.clear();
     const title = data.work?.title || data.manga.title;
     document.title = `${ch.name} · ${title} · ${W.brand}`;
+    window.scrollTo(0, 0);
     draw();
     if (pages.length) {
-      if (mode === 'vertical' && currentPage > 0) {
-        requestAnimationFrame(() => jumpToPage(currentPage, false));
+      if (mode === 'vertical') {
+        if (currentPage > 0) jumpToPage(currentPage, false);
+        else window.scrollTo(0, 0);
+        if (initialRaf) cancelAnimationFrame(initialRaf);
+        initialRaf = requestAnimationFrame(() => {
+          initialRaf = 0;
+          if (ctrl.signal.aborted) return;
+          if (!userScrolled) {
+            if (currentPage > 0) jumpToPage(currentPage, false);
+            else window.scrollTo(0, 0);
+          }
+          ready = true;
+        });
+      } else {
+        window.scrollTo(0, 0);
+        ready = true;
       }
       preloadAround(currentPage);
       maybePrefetchNext();
       saveProgressNow(false, false);
+    } else {
+      ready = true;
     }
   }
 
@@ -653,9 +676,14 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
     return data?.work?.id ?? askedWork;
   }
 
-  function goChapter(targetId) {
+  function goChapter(targetId, markCurrentRead = false) {
     if (!targetId) return;
-    flushProgress(false);
+    if (markCurrentRead) {
+      clearTimeout(saveTimer);
+      saveProgressNow(true, false);
+    } else {
+      flushProgress(false);
+    }
     navigate(LINKS.readChapter(data.manga.id, targetId, workId()));
   }
 
@@ -960,7 +988,7 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
             ? h('button.btn', { type: 'button', onclick: () => goChapter(prevId) }, W.reader.prevChapter)
             : null,
           nextId
-            ? h('button.btn.primary', { type: 'button', onclick: () => goChapter(nextId) }, W.reader.nextChapter)
+            ? h('button.btn.primary', { type: 'button', onclick: () => goChapter(nextId, true) }, W.reader.nextChapter)
             : h('a.btn', { href: LINKS.read(data.manga.id, workId()), 'data-link': '' }, W.reader.backChapters),
         ),
       ),
@@ -1122,8 +1150,12 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
   function jumpToPage(idx, saveNow) {
     currentPage = Math.max(0, Math.min(pages.length - 1, idx));
     if (mode === 'vertical') {
-      const target = els.stage?.querySelector(`.rd-page[data-page="${currentPage}"]`);
-      target?.scrollIntoView({ behavior: 'auto', block: 'start' });
+      if (currentPage === 0) {
+        window.scrollTo(0, 0);
+      } else {
+        const target = els.stage?.querySelector(`.rd-page[data-page="${currentPage}"]`);
+        target?.scrollIntoView({ behavior: 'auto', block: 'start' });
+      }
     } else {
       paintPagedView();
     }

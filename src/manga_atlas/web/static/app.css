@@ -2717,6 +2717,7 @@ body.in-reader .busy-bar {
   flex-direction: column;
   align-items: center;
   padding-bottom: 40px;
+  overflow-anchor: none;
 }
 
 .rd-vertical .rd-page {

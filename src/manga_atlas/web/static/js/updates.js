@@ -43,7 +43,7 @@ export function renderUpdates(root) {
   shell.setReaderMode(false);
   document.title = `${W.updates.title} · ${W.brand}`;
 
-  load();
+  load(true);
 
   return {
     cleanup() {
@@ -52,7 +52,7 @@ export function renderUpdates(root) {
     },
   };
 
-  async function load() {
+  async function load(scrollTop = false) {
     clearTimeout(pollTimer);
     let data;
     try {
@@ -66,6 +66,7 @@ export function renderUpdates(root) {
     status = data.status || status;
     refreshError = '';
     draw();
+    if (scrollTop) window.scrollTo(0, 0);
     if (status.is_running) schedulePoll();
   }
 
