@@ -1,7 +1,7 @@
 // Work page: Bangumi details, relations, and 在哪读 streamed source by source.
 
 import * as api from './api.js';
-import { bestOf, cover, isReadable, scoreLabel } from './cards.js';
+import { badge, bestOf, cover, favMark, isReadable, metaLine as cardMeta, scoreLabel } from './cards.js';
 import { collapse, extLink, fill, h, icon, interleave, plainClick, swap } from './dom.js';
 import { navigate } from './router.js';
 import {
@@ -426,6 +426,7 @@ export function renderWork(root, id, hstate) {
         wherePanel(),
       ),
       relationsBlock(),
+      similarBlock(),
       footer(),
     );
   }
@@ -822,6 +823,44 @@ export function renderWork(root, id, hstate) {
       );
     }
     return h('li', null, h('a.rel', { href: `/work/${r.id}`, 'data-link': '' }, cover(r, 'tiny'), body()));
+  }
+
+  function similarBlock() {
+    const list = (work.similar || []).filter((item) => item?.id != null);
+    if (!list.length) return null;
+    return h(
+      'section.similar',
+      { 'aria-label': W.work.similar },
+      h(
+        'div.similar-head',
+        null,
+        h('h2', null, W.work.similar),
+        h('span.similar-hint', null, W.work.similarHint),
+      ),
+      h('ul.similar-grid', null, list.map(similarItem)),
+    );
+  }
+
+  function similarItem(item) {
+    const c = cover(item);
+    const b = badge(item.readable);
+    if (b) c.append(b);
+    const meta = cardMeta(item);
+    const shared = (item.shared_tags || []).filter(Boolean);
+    return h(
+      'li',
+      null,
+      h(
+        'a.similar-card',
+        { href: `/work/${item.id}`, 'data-link': '', 'data-id': item.id },
+        c,
+        h('span.similar-title', { title: item.title }, favMark(item), item.title),
+        meta ? h('span.similar-meta', null, meta) : null,
+        shared.length
+          ? h('span.similar-tags', { title: shared.join(` ${W.sep} `) }, shared.join(` ${W.sep} `))
+          : null,
+      ),
+    );
   }
 
   function footer() {

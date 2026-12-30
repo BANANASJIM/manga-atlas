@@ -1953,6 +1953,83 @@ a.global:hover {
   font-size: var(--fs-xs);
 }
 
+/* similar works */
+
+.similar {
+  margin-top: 40px;
+}
+
+.similar-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.similar-head > h2 {
+  font-size: var(--fs-l);
+  font-weight: 700;
+}
+
+.similar-hint {
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+}
+
+.similar-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 20px 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.similar-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-radius: var(--radius-s);
+  color: var(--text);
+  outline-offset: 4px;
+}
+
+.similar-card:hover {
+  color: var(--text);
+}
+
+.similar-title {
+  margin-top: 7px;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.similar-card:hover .similar-title {
+  color: var(--accent);
+}
+
+.similar-meta {
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.similar-tags {
+  margin-top: 2px;
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .work-foot {
   margin-top: 40px;
   color: var(--text-3);
@@ -4146,6 +4223,15 @@ html:has(.reader.panel-open) {
 
   .r-hint {
     display: none;
+  }
+
+  .similar {
+    margin-top: 28px;
+  }
+
+  .similar-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px 10px;
   }
 }
 

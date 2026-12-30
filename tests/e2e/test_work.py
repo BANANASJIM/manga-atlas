@@ -339,3 +339,31 @@ def test_stepping_through_favorites_survives_taking_one_off(page: Page, fake: Fa
     page.go_back()
     page.goto("/?fav=1&sort=fav")
     expect(cards).to_have_count(5)  # the list itself is fetched again
+
+
+def test_similar_works_section_and_navigation(page: Page, fake: Fake) -> None:
+    page.goto("/work/101")
+    section = page.locator("section.similar")
+    expect(section).to_be_visible()
+    expect(section.locator("h2")).to_have_text("相似作品")
+
+    cards = section.locator("a.similar-card")
+    count = cards.count()
+    assert 1 <= count <= 8
+    ids = cards.evaluate_all("els => els.map(e => Number(e.dataset.id))")
+    assert 101 not in ids  # never recommends itself
+    assert 111 not in ids  # excludes direct relation
+
+    first = cards.first
+    target_id = first.get_attribute("data-id")
+    target_title = first.locator(".similar-title").inner_text()
+    expect(first.locator(".similar-tags")).not_to_be_empty()
+
+    # Mobile narrow viewport has no horizontal overflow.
+    page.set_viewport_size({"width": 320, "height": 568})
+    expect(section).to_be_visible()
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+
+    first.click()
+    page.wait_for_url(f"**/work/{target_id}")
+    expect(page.locator("h1.work-title")).to_have_text(target_title)

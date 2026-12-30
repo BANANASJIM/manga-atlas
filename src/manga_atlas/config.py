@@ -94,6 +94,9 @@ class Settings:
     facet_tag_limit: int = 60
     tag_header_tags: int = 16
     tag_header_people: int = 8
+    similar_limit: int = 8
+    similar_tag_max: int = 16
+    similar_pool_max: int = 150
     cover_url: str = "https://api.bgm.tv/v0/subjects/{id}/image?type=common"
     cover_placeholder: str = "/img/no_icon_subject.png"  # where Bangumi sends works without one
     cover_concurrency: int = 4
@@ -270,6 +273,8 @@ class Settings:
             raise ValueError("ranking_min_sources must be at least 2")
         if self.ranking_limit < 1 or self.ranking_recent_years < 1 or self.ranking_min_votes < 0:
             raise ValueError("ranking_limit and ranking_recent_years must be positive, votes >= 0")
+        if self.similar_limit < 0 or self.similar_tag_max < 1 or self.similar_pool_max < 1:
+            raise ValueError("similar_limit must be >= 0, tag/pool limits positive")
         if (self.ssl_certfile is None) != (self.ssl_keyfile is None):
             raise ValueError("ssl_certfile and ssl_keyfile must be set together")
 

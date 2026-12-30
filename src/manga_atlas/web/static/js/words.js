@@ -190,6 +190,8 @@ export const W = {
     collapse: '收起',
     tags: '标签',
     relations: '关联作品',
+    similar: '相似作品',
+    similarHint: '按共同标签匹配',
     where: '在哪读',
     readableSources: (n) => `${n} 个源可读`,
     recheck: '重新检查',

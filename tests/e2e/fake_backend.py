@@ -658,7 +658,32 @@ class Fake:
             if wid in self.favorites
             else None,
             "progress": next((h for h in self.history.values() if h.get("work_id") == wid), None),
+            "similar": self.similar_for(wid),
         }
+
+    def similar_for(self, wid: int, limit: int = 8) -> list[dict[str, Any]]:
+        w = self.catalog.works[wid]
+        skip = {"region", "status", "origin", "format"}
+        my_tags = {n for n in self.tags_of(w) if self.group_of(n) not in skip}
+        if not my_tags:
+            return []
+        excluded = {wid} | {int(r["id"]) for r in w.get("relations", []) if r.get("id") is not None}
+        for other in self.catalog.works.values():
+            if any(r.get("id") == wid for r in other.get("relations", [])):
+                excluded.add(other["id"])
+        cands: list[tuple[int, float, int, list[str]]] = []
+        for other in self.catalog.works.values():
+            oid = other["id"]
+            if oid in excluded:
+                continue
+            shared = sorted(my_tags & set(self.tags_of(other)))
+            if shared:
+                cands.append((len(shared), float(other["score"] or 0), -oid, shared[:3]))
+        cands.sort(reverse=True)
+        return [
+            self.result(self.catalog.works[-neg_id]) | {"shared_tags": shared}
+            for _, _, neg_id, shared in cands[:limit]
+        ]
 
     # ---- built-in reader, history and unified favorites ----
 
