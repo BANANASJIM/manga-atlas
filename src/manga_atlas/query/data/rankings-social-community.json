@@ -1,0 +1,1196 @@
+[
+  {
+    "id": "rn-suspense",
+    "title": "悬疑推理 · 读者票选",
+    "group": "social",
+    "source": "みんなのランキング",
+    "source_url": "https://ranking.net/rankings/best-suspense-comics",
+    "updated": "2026-12-09",
+    "description": "聚焦心理博弈、反转与悬疑推理题材。日本读者投票社区みんなのランキング，共 490 票（211 人参与），取前 20 名。",
+    "entries": [
+      {
+        "id": 245922,
+        "title": "親愛なる僕へ 殺意をこめて",
+        "position": 1,
+        "note": "88.0 点 · 32 人评分",
+        "source_url": "https://ranking.net/items/bdabd7"
+      },
+      {
+        "id": 224503,
+        "title": "マイホームヒーロー",
+        "position": 2,
+        "note": "85.8 点 · 35 人评分",
+        "source_url": "https://ranking.net/items/2f250c"
+      },
+      {
+        "id": 48090,
+        "title": "BANANA FISH",
+        "position": 3,
+        "note": "84.5 点 · 14 人评分",
+        "source_url": "https://ranking.net/items/24068f"
+      },
+      {
+        "id": 217674,
+        "title": "テセウスの船",
+        "position": 4,
+        "note": "84.2 点 · 23 人评分",
+        "source_url": "https://ranking.net/items/5e46f1"
+      },
+      {
+        "id": 1674,
+        "title": "DEATH NOTE",
+        "position": 5,
+        "note": "83.8 点 · 33 人评分",
+        "source_url": "https://ranking.net/items/c9905a"
+      },
+      {
+        "id": 208913,
+        "title": "ROUTE END",
+        "position": 6,
+        "note": "82.6 点 · 16 人评分",
+        "source_url": "https://ranking.net/items/7b0c7f"
+      },
+      {
+        "id": 1651,
+        "title": "LIAR GAME",
+        "position": 7,
+        "note": "81.6 点 · 22 人评分",
+        "source_url": "https://ranking.net/items/ec033b"
+      },
+      {
+        "id": 275445,
+        "title": "ミステリと言う勿れ",
+        "position": 8,
+        "note": "77.0 点 · 38 人评分",
+        "source_url": "https://ranking.net/items/cdf634"
+      },
+      {
+        "id": 188254,
+        "title": "約束のネバーランド",
+        "position": 9,
+        "note": "76.0 点 · 23 人评分",
+        "source_url": "https://ranking.net/items/fadf78"
+      },
+      {
+        "id": 71652,
+        "title": "YASHA-夜叉-",
+        "position": 10,
+        "note": "75.7 点 · 4 人评分",
+        "source_url": "https://ranking.net/items/80fd97"
+      },
+      {
+        "id": 57597,
+        "title": "今際の国のアリス",
+        "position": 11,
+        "note": "75.1 点 · 6 人评分",
+        "source_url": "https://ranking.net/items/3706e7"
+      },
+      {
+        "id": 64343,
+        "title": "ウロボロス -警察ヲ裁クハ我ニアリ-",
+        "position": 12,
+        "note": "74.7 点 · 10 人评分",
+        "source_url": "https://ranking.net/items/3e594d"
+      },
+      {
+        "id": 565,
+        "title": "名探偵コナン",
+        "position": 13,
+        "note": "73.6 点 · 42 人评分",
+        "source_url": "https://ranking.net/items/abe346"
+      },
+      {
+        "id": 62054,
+        "title": "クロサギ",
+        "position": 14,
+        "note": "71.5 点 · 5 人评分",
+        "source_url": "https://ranking.net/items/f99f41"
+      },
+      {
+        "id": 61816,
+        "title": "僕だけがいない街",
+        "position": 15,
+        "note": "70.7 点 · 10 人评分",
+        "source_url": "https://ranking.net/items/ccb8f6"
+      },
+      {
+        "id": 132843,
+        "title": "ミュージアム",
+        "position": 16,
+        "note": "70.2 点 · 11 人评分",
+        "source_url": "https://ranking.net/items/a9365a"
+      },
+      {
+        "id": 17200,
+        "title": "金田一少年の事件簿",
+        "position": 17,
+        "note": "69.3 点 · 24 人评分",
+        "source_url": "https://ranking.net/items/629add"
+      },
+      {
+        "id": 2139,
+        "title": "MONSTER",
+        "position": 18,
+        "note": "67.6 点 · 3 人评分",
+        "source_url": "https://ranking.net/items/1a8b1b"
+      },
+      {
+        "id": 52487,
+        "title": "予告犯",
+        "position": 19,
+        "note": "66.9 点 · 5 人评分",
+        "source_url": "https://ranking.net/items/66162d"
+      },
+      {
+        "id": 69731,
+        "title": "闇金ウシジマくん",
+        "position": 20,
+        "note": "66.8 点 · 3 人评分",
+        "source_url": "https://ranking.net/items/56ac91"
+      }
+    ]
+  },
+  {
+    "id": "rn-detective",
+    "title": "侦探推理 · 读者票选",
+    "group": "social",
+    "source": "みんなのランキング",
+    "source_url": "https://ranking.net/rankings/best-detective-manga",
+    "updated": "2026-12-04",
+    "description": "聚焦侦探破案与解谜推理题材。日本读者投票社区みんなのランキング，共 296 票（147 人参与），取前 18 名。",
+    "entries": [
+      {
+        "id": 565,
+        "title": "名探偵コナン",
+        "position": 1,
+        "note": "93.8 点 · 101 人评分",
+        "source_url": "https://ranking.net/items/abe346"
+      },
+      {
+        "id": 17200,
+        "title": "金田一少年の事件簿",
+        "position": 2,
+        "note": "84.7 点 · 55 人评分",
+        "source_url": "https://ranking.net/items/629add"
+      },
+      {
+        "id": 36101,
+        "title": "シティーハンター",
+        "position": 3,
+        "note": "81.6 点 · 5 人评分",
+        "source_url": "https://ranking.net/items/9e65ac"
+      },
+      {
+        "id": 179011,
+        "title": "美食探偵 明智五郎",
+        "position": 4,
+        "note": "77.2 点 · 10 人评分",
+        "source_url": "https://ranking.net/items/a8da1d"
+      },
+      {
+        "id": 18913,
+        "title": "探偵学園Q",
+        "position": 5,
+        "note": "74.8 点 · 17 人评分",
+        "source_url": "https://ranking.net/items/43f386"
+      },
+      {
+        "id": 45609,
+        "title": "心霊探偵 八雲",
+        "position": 6,
+        "note": "74.3 点 · 10 人评分",
+        "source_url": "https://ranking.net/items/9b26fb"
+      },
+      {
+        "id": 37493,
+        "title": "まじっく快斗",
+        "position": 7,
+        "note": "73.3 点 · 6 人评分",
+        "source_url": "https://ranking.net/items/1b67cb"
+      },
+      {
+        "id": 144184,
+        "title": "掟上今日子の備忘録",
+        "position": 8,
+        "note": "71.3 点 · 12 人评分",
+        "source_url": "https://ranking.net/items/7ed702"
+      },
+      {
+        "id": 15980,
+        "title": "スパイラル 〜推理の絆〜",
+        "position": 9,
+        "note": "69.1 点 · 9 人评分",
+        "source_url": "https://ranking.net/items/0e1899"
+      },
+      {
+        "id": 189208,
+        "title": "憂国のモリアーティ",
+        "position": 10,
+        "note": "67.2 点 · 8 人评分",
+        "source_url": "https://ranking.net/items/665fef"
+      },
+      {
+        "id": 61816,
+        "title": "僕だけがいない街",
+        "position": 11,
+        "note": "67.0 点 · 4 人评分",
+        "source_url": "https://ranking.net/items/ccb8f6"
+      },
+      {
+        "id": 86195,
+        "title": "サイコメトラーEIJI",
+        "position": 12,
+        "note": "66.7 点 · 3 人评分",
+        "source_url": "https://ranking.net/items/6959dc"
+      },
+      {
+        "id": 182407,
+        "title": "美少年探偵団",
+        "position": 13,
+        "note": "65.7 点 · 6 人评分",
+        "source_url": "https://ranking.net/items/f5099f"
+      },
+      {
+        "id": 56233,
+        "title": "Q.E.D. 証明終了",
+        "position": 14,
+        "note": "62.5 点 · 6 人评分",
+        "source_url": "https://ranking.net/items/4ea336"
+      },
+      {
+        "id": 108215,
+        "title": "月館の殺人",
+        "position": 15,
+        "note": "60.5 点 · 3 人评分",
+        "source_url": "https://ranking.net/items/553c21"
+      },
+      {
+        "id": 13249,
+        "title": "魔人探偵脳噛ネウロ",
+        "position": 16,
+        "note": "60.1 点 · 7 人评分",
+        "source_url": "https://ranking.net/items/2f355d"
+      },
+      {
+        "id": 108543,
+        "title": "探偵犬シャードック",
+        "position": 19,
+        "note": "58.4 点 · 2 人评分",
+        "source_url": "https://ranking.net/items/8323ab"
+      },
+      {
+        "id": null,
+        "title": "探偵はBARにいる",
+        "position": 20,
+        "note": "57.4 点 · 1 人评分",
+        "source_url": "https://ranking.net/items/3acbfa"
+      }
+    ]
+  },
+  {
+    "id": "rn-mind-game",
+    "title": "智斗心理战 · 读者票选",
+    "group": "social",
+    "source": "みんなのランキング",
+    "source_url": "https://ranking.net/rankings/best-mind-game-manga",
+    "updated": "2026-12-13",
+    "description": "聚焦高密度智力交锋与心理博弈题材。日本读者投票社区みんなのランキング，共 515 票（298 人参与），取前 20 名。",
+    "entries": [
+      {
+        "id": 1674,
+        "title": "DEATH NOTE",
+        "position": 1,
+        "note": "91.8 点 · 130 人评分",
+        "source_url": "https://ranking.net/items/c9905a"
+      },
+      {
+        "id": 1651,
+        "title": "LIAR GAME",
+        "position": 2,
+        "note": "84.1 点 · 45 人评分",
+        "source_url": "https://ranking.net/items/ec033b"
+      },
+      {
+        "id": null,
+        "title": "賭博黙示録カイジ:カイジシリーズ1",
+        "position": 3,
+        "note": "77.1 点 · 26 人评分",
+        "source_url": "https://ranking.net/items/8a1efc"
+      },
+      {
+        "id": 108783,
+        "title": "賭ケグルイ",
+        "position": 4,
+        "note": "72.4 点 · 27 人评分",
+        "source_url": "https://ranking.net/items/af8634"
+      },
+      {
+        "id": 188254,
+        "title": "約束のネバーランド",
+        "position": 5,
+        "note": "68.7 点 · 30 人评分",
+        "source_url": "https://ranking.net/items/fadf78"
+      },
+      {
+        "id": 67104,
+        "title": "嘘喰い",
+        "position": 6,
+        "note": "68.2 点 · 55 人评分",
+        "source_url": "https://ranking.net/items/9a4c68"
+      },
+      {
+        "id": 24596,
+        "title": "HUNTER×HUNTER",
+        "position": 7,
+        "note": "65.0 点 · 22 人评分",
+        "source_url": "https://ranking.net/items/5bc3fa"
+      },
+      {
+        "id": 239442,
+        "title": "ノーゲーム・ノーライフ",
+        "position": 8,
+        "note": "64.4 点 · 13 人评分",
+        "source_url": "https://ranking.net/items/bcfb71"
+      },
+      {
+        "id": 69906,
+        "title": "ACMA:GAME",
+        "position": 9,
+        "note": "63.8 点 · 15 人评分",
+        "source_url": "https://ranking.net/items/beb0eb"
+      },
+      {
+        "id": 135218,
+        "title": "かぐや様は告らせたい～天才たちの恋愛頭脳戦～",
+        "position": 10,
+        "note": "63.4 点 · 21 人评分",
+        "source_url": "https://ranking.net/items/0945f7"
+      },
+      {
+        "id": 62054,
+        "title": "クロサギ",
+        "position": 11,
+        "note": "61.9 点 · 12 人评分",
+        "source_url": "https://ranking.net/items/f99f41"
+      },
+      {
+        "id": 49004,
+        "title": "銀と金",
+        "position": 12,
+        "note": "59.9 点 · 5 人评分",
+        "source_url": "https://ranking.net/items/667761"
+      },
+      {
+        "id": 43637,
+        "title": "金色のガッシュ!!",
+        "position": 13,
+        "note": "58.6 点 · 6 人评分",
+        "source_url": "https://ranking.net/items/7d8674"
+      },
+      {
+        "id": 49153,
+        "title": "BTOOOM!",
+        "position": 14,
+        "note": "58.5 点 · 7 人评分",
+        "source_url": "https://ranking.net/items/3d4aa9"
+      },
+      {
+        "id": 64252,
+        "title": "ダーウィンズゲーム",
+        "position": 15,
+        "note": "57.4 点 · 8 人评分",
+        "source_url": "https://ranking.net/items/1c6b7e"
+      },
+      {
+        "id": 68451,
+        "title": "亜人",
+        "position": 16,
+        "note": "57.1 点 · 11 人评分",
+        "source_url": "https://ranking.net/items/5411e8"
+      },
+      {
+        "id": 565,
+        "title": "名探偵コナン",
+        "position": 17,
+        "note": "56.9 点 · 8 人评分",
+        "source_url": "https://ranking.net/items/abe346"
+      },
+      {
+        "id": 55933,
+        "title": "アカギ 〜闇に降り立った天才〜",
+        "position": 18,
+        "note": "56.8 点 · 8 人评分",
+        "source_url": "https://ranking.net/items/788025"
+      },
+      {
+        "id": null,
+        "title": "BLOODY MONDAY（ブラッディ・マンデイ）",
+        "position": 19,
+        "note": "56.8 点 · 7 人评分",
+        "source_url": "https://ranking.net/items/3eac52"
+      },
+      {
+        "id": 90597,
+        "title": "トモダチゲーム",
+        "position": 20,
+        "note": "56.2 点 · 18 人评分",
+        "source_url": "https://ranking.net/items/a88793"
+      }
+    ]
+  },
+  {
+    "id": "rn-time-leap",
+    "title": "时间循环 · 读者票选",
+    "group": "social",
+    "source": "みんなのランキング",
+    "source_url": "https://ranking.net/rankings/best-time-leap-manga",
+    "updated": "2026-04-09",
+    "description": "聚焦时间跳跃、死亡回档与因果逆转题材。日本读者投票社区みんなのランキング，共 403 票（195 人参与），取前 20 名。",
+    "entries": [
+      {
+        "id": 61816,
+        "title": "僕だけがいない街",
+        "position": 1,
+        "note": "82.7 点 · 56 人评分",
+        "source_url": "https://ranking.net/items/ccb8f6"
+      },
+      {
+        "id": 10167,
+        "title": "テルマエ・ロマエ",
+        "position": 2,
+        "note": "79.0 点 · 12 人评分",
+        "source_url": "https://ranking.net/items/3dd80c"
+      },
+      {
+        "id": 228444,
+        "title": "サマータイムレンダ",
+        "position": 3,
+        "note": "77.9 点 · 46 人评分",
+        "source_url": "https://ranking.net/items/623b0f"
+      },
+      {
+        "id": 210506,
+        "title": "東京卍リベンジャーズ",
+        "position": 4,
+        "note": "77.0 点 · 62 人评分",
+        "source_url": "https://ranking.net/items/d0f69c"
+      },
+      {
+        "id": 92784,
+        "title": "All You Need Is Kill",
+        "position": 5,
+        "note": "76.4 点 · 20 人评分",
+        "source_url": "https://ranking.net/items/9c8140"
+      },
+      {
+        "id": 217674,
+        "title": "テセウスの船",
+        "position": 6,
+        "note": "75.4 点 · 20 人评分",
+        "source_url": "https://ranking.net/items/5e46f1"
+      },
+      {
+        "id": 55184,
+        "title": "JIN-仁-",
+        "position": 7,
+        "note": "74.6 点 · 11 人评分",
+        "source_url": "https://ranking.net/items/e0f3c4"
+      },
+      {
+        "id": null,
+        "title": "シュタインズ・ゲート",
+        "position": 8,
+        "note": "74.4 点 · 18 人评分",
+        "source_url": "https://ranking.net/items/60b162"
+      },
+      {
+        "id": 111149,
+        "title": "ひぐらしのなく頃に 鬼隠し編",
+        "position": 9,
+        "note": "72.9 点 · 15 人评分",
+        "source_url": "https://ranking.net/items/a5d721"
+      },
+      {
+        "id": 69324,
+        "title": "時をかける少女",
+        "position": 10,
+        "note": "70.8 点 · 5 人评分",
+        "source_url": "https://ranking.net/items/ec79f1"
+      },
+      {
+        "id": 140172,
+        "title": "信長のシェフ",
+        "position": 11,
+        "note": "70.0 点 · 8 人评分",
+        "source_url": "https://ranking.net/items/48e3c4"
+      },
+      {
+        "id": 64398,
+        "title": "信長協奏曲",
+        "position": 12,
+        "note": "69.7 点 · 9 人评分",
+        "source_url": "https://ranking.net/items/0a04c6"
+      },
+      {
+        "id": 243922,
+        "title": "5分後の世界",
+        "position": 13,
+        "note": "68.6 点 · 11 人评分",
+        "source_url": "https://ranking.net/items/63ca13"
+      },
+      {
+        "id": 216493,
+        "title": "はっぴぃヱンド。",
+        "position": 14,
+        "note": "68.3 点 · 12 人评分",
+        "source_url": "https://ranking.net/items/4a9d9d"
+      },
+      {
+        "id": 59186,
+        "title": "我妻さんは俺のヨメ",
+        "position": 15,
+        "note": "68.1 点 · 5 人评分",
+        "source_url": "https://ranking.net/items/d52493"
+      },
+      {
+        "id": 207749,
+        "title": "Dr.STONE",
+        "position": 16,
+        "note": "67.4 点 · 5 人评分",
+        "source_url": "https://ranking.net/items/a5210f"
+      },
+      {
+        "id": 145118,
+        "title": "Charlotte",
+        "position": 17,
+        "note": "65.9 点 · 9 人评分",
+        "source_url": "https://ranking.net/items/f6f652"
+      },
+      {
+        "id": 12710,
+        "title": "魔法少女まどか☆マギカ",
+        "position": 18,
+        "note": "65.1 点 · 5 人评分",
+        "source_url": "https://ranking.net/items/fdfd4f"
+      },
+      {
+        "id": 60285,
+        "title": "君と僕のアシアト〜タイムトラベル春日研究所〜",
+        "position": 19,
+        "note": "64.1 点 · 6 人评分",
+        "source_url": "https://ranking.net/items/9ae48d"
+      },
+      {
+        "id": 183764,
+        "title": "タイムスリップオタガール",
+        "position": 20,
+        "note": "63.3 点 · 3 人评分",
+        "source_url": "https://ranking.net/items/271247"
+      }
+    ]
+  },
+  {
+    "id": "rn-deathgame",
+    "title": "生死博弈 · 读者票选",
+    "group": "social",
+    "source": "みんなのランキング",
+    "source_url": "https://ranking.net/rankings/best-deathgame-manga",
+    "updated": "2026-12-27",
+    "description": "聚焦极限规则对抗与大逃杀求生题材。日本读者投票社区みんなのランキング，共 1,049 票（471 人参与），取前 20 名。",
+    "entries": [
+      {
+        "id": 23422,
+        "title": "神さまの言うとおり",
+        "position": 1,
+        "note": "89.7 点 · 207 人评分",
+        "source_url": "https://ranking.net/items/c45192"
+      },
+      {
+        "id": 90597,
+        "title": "トモダチゲーム",
+        "position": 2,
+        "note": "86.3 点 · 170 人评分",
+        "source_url": "https://ranking.net/items/a88793"
+      },
+      {
+        "id": 96841,
+        "title": "リアルアカウント",
+        "position": 3,
+        "note": "83.6 点 · 98 人评分",
+        "source_url": "https://ranking.net/items/787c4f"
+      },
+      {
+        "id": 57597,
+        "title": "今際の国のアリス",
+        "position": 4,
+        "note": "82.6 点 · 79 人评分",
+        "source_url": "https://ranking.net/items/3706e7"
+      },
+      {
+        "id": 144564,
+        "title": "出会って5秒でバトル",
+        "position": 5,
+        "note": "73.9 点 · 37 人评分",
+        "source_url": "https://ranking.net/items/22e18a"
+      },
+      {
+        "id": 64252,
+        "title": "ダーウィンズゲーム",
+        "position": 6,
+        "note": "71.6 点 · 51 人评分",
+        "source_url": "https://ranking.net/items/1c6b7e"
+      },
+      {
+        "id": 135740,
+        "title": "カラダ探し",
+        "position": 7,
+        "note": "71.4 点 · 43 人评分",
+        "source_url": "https://ranking.net/items/c3b7d8"
+      },
+      {
+        "id": 183467,
+        "title": "生贄投票",
+        "position": 8,
+        "note": "68.3 点 · 39 人评分",
+        "source_url": "https://ranking.net/items/ed35db"
+      },
+      {
+        "id": 165751,
+        "title": "たとえ灰になっても",
+        "position": 9,
+        "note": "67.1 点 · 28 人评分",
+        "source_url": "https://ranking.net/items/3ed8ba"
+      },
+      {
+        "id": 35906,
+        "title": "GANTZ",
+        "position": 10,
+        "note": "65.6 点 · 22 人评分",
+        "source_url": "https://ranking.net/items/b58d6e"
+      },
+      {
+        "id": 49153,
+        "title": "BTOOOM!",
+        "position": 11,
+        "note": "64.0 点 · 22 人评分",
+        "source_url": "https://ranking.net/items/3d4aa9"
+      },
+      {
+        "id": null,
+        "title": "賭博黙示録カイジ:カイジシリーズ1",
+        "position": 12,
+        "note": "63.9 点 · 22 人评分",
+        "source_url": "https://ranking.net/items/8a1efc"
+      },
+      {
+        "id": 117561,
+        "title": "人狼ゲーム",
+        "position": 13,
+        "note": "62.7 点 · 19 人评分",
+        "source_url": "https://ranking.net/items/a780e5"
+      },
+      {
+        "id": 13985,
+        "title": "未来日記",
+        "position": 14,
+        "note": "61.6 点 · 20 人评分",
+        "source_url": "https://ranking.net/items/0e1b57"
+      },
+      {
+        "id": 23182,
+        "title": "バトル・ロワイアル",
+        "position": 15,
+        "note": "61.5 点 · 12 人评分",
+        "source_url": "https://ranking.net/items/a35528"
+      },
+      {
+        "id": 104282,
+        "title": "天空侵犯",
+        "position": 16,
+        "note": "61.1 点 · 15 人评分",
+        "source_url": "https://ranking.net/items/7d3bf1"
+      },
+      {
+        "id": 48620,
+        "title": "暗殺教室",
+        "position": 17,
+        "note": "60.3 点 · 18 人评分",
+        "source_url": "https://ranking.net/items/22d7b9"
+      },
+      {
+        "id": 1651,
+        "title": "LIAR GAME",
+        "position": 18,
+        "note": "58.1 点 · 22 人评分",
+        "source_url": "https://ranking.net/items/ec033b"
+      },
+      {
+        "id": 235669,
+        "title": "多数欠",
+        "position": 19,
+        "note": "58.0 点 · 12 人评分",
+        "source_url": "https://ranking.net/items/5844b4"
+      },
+      {
+        "id": 67812,
+        "title": "奴隷区 僕と23人の奴隷",
+        "position": 20,
+        "note": "57.6 点 · 10 人评分",
+        "source_url": "https://ranking.net/items/aeea1d"
+      }
+    ]
+  },
+  {
+    "id": "rn-grotesque",
+    "title": "血腥猎奇 · 读者票选",
+    "group": "social",
+    "source": "みんなのランキング",
+    "source_url": "https://ranking.net/rankings/best-grotesque-manga",
+    "updated": "2026-11-06",
+    "description": "聚焦血腥、残酷描写与猎奇惊悚题材。日本读者投票社区みんなのランキング，共 1,439 票（669 人参与），取前 20 名。",
+    "entries": [
+      {
+        "id": 188381,
+        "title": "食糧人類-Starving Anonymous-",
+        "position": 1,
+        "note": "75.7 点 · 200 人评分",
+        "source_url": "https://ranking.net/items/605334"
+      },
+      {
+        "id": 54605,
+        "title": "魔法少女・オブ・ジ・エンド",
+        "position": 2,
+        "note": "72.9 点 · 238 人评分",
+        "source_url": "https://ranking.net/items/95ef0f"
+      },
+      {
+        "id": 111323,
+        "title": "鬼畜島",
+        "position": 3,
+        "note": "70.2 点 · 85 人评分",
+        "source_url": "https://ranking.net/items/d1b406"
+      },
+      {
+        "id": null,
+        "title": "ミスミソウ",
+        "position": 4,
+        "note": "68.5 点 · 36 人评分",
+        "source_url": "https://ranking.net/items/658117"
+      },
+      {
+        "id": 12543,
+        "title": "彼岸島",
+        "position": 5,
+        "note": "65.7 点 · 56 人评分",
+        "source_url": "https://ranking.net/items/68b2c1"
+      },
+      {
+        "id": 187081,
+        "title": "ジンメン",
+        "position": 6,
+        "note": "65.3 点 · 66 人评分",
+        "source_url": "https://ranking.net/items/68b81c"
+      },
+      {
+        "id": 178700,
+        "title": "PYGMALION-ピグマリオン-",
+        "position": 7,
+        "note": "63.9 点 · 19 人评分",
+        "source_url": "https://ranking.net/items/b11dbf"
+      },
+      {
+        "id": 268279,
+        "title": "チェンソーマン",
+        "position": 8,
+        "note": "62.9 点 · 53 人评分",
+        "source_url": "https://ranking.net/items/05612f"
+      },
+      {
+        "id": 18157,
+        "title": "多重人格探偵サイコ",
+        "position": 9,
+        "note": "62.6 点 · 36 人评分",
+        "source_url": "https://ranking.net/items/eae5b4"
+      },
+      {
+        "id": 68451,
+        "title": "亜人",
+        "position": 10,
+        "note": "61.9 点 · 37 人评分",
+        "source_url": "https://ranking.net/items/5411e8"
+      },
+      {
+        "id": 127761,
+        "title": "切子",
+        "position": 11,
+        "note": "61.4 点 · 22 人评分",
+        "source_url": "https://ranking.net/items/abbc9d"
+      },
+      {
+        "id": 35906,
+        "title": "GANTZ",
+        "position": 12,
+        "note": "60.7 点 · 33 人评分",
+        "source_url": "https://ranking.net/items/b58d6e"
+      },
+      {
+        "id": null,
+        "title": "殺し屋1（イチ）",
+        "position": 13,
+        "note": "60.3 点 · 31 人评分",
+        "source_url": "https://ranking.net/items/890d95"
+      },
+      {
+        "id": 5015,
+        "title": "寄生獣",
+        "position": 14,
+        "note": "56.8 点 · 43 人评分",
+        "source_url": "https://ranking.net/items/d324c5"
+      },
+      {
+        "id": 191840,
+        "title": "モンキーピーク",
+        "position": 15,
+        "note": "56.1 点 · 19 人评分",
+        "source_url": "https://ranking.net/items/16449a"
+      },
+      {
+        "id": 9640,
+        "title": "ベルセルク",
+        "position": 16,
+        "note": "56.0 点 · 17 人评分",
+        "source_url": "https://ranking.net/items/c59203"
+      },
+      {
+        "id": 24569,
+        "title": "アイアムアヒーロー",
+        "position": 17,
+        "note": "55.8 点 · 20 人评分",
+        "source_url": "https://ranking.net/items/6820a0"
+      },
+      {
+        "id": 22738,
+        "title": "不安の種",
+        "position": 18,
+        "note": "55.3 点 · 17 人评分",
+        "source_url": "https://ranking.net/items/0b2943"
+      },
+      {
+        "id": 23182,
+        "title": "バトル・ロワイアル",
+        "position": 19,
+        "note": "54.7 点 · 52 人评分",
+        "source_url": "https://ranking.net/items/a35528"
+      },
+      {
+        "id": 67579,
+        "title": "はだしのゲン",
+        "position": 20,
+        "note": "54.3 点 · 17 人评分",
+        "source_url": "https://ranking.net/items/457844"
+      }
+    ]
+  },
+  {
+    "id": "rn-horror",
+    "title": "恐怖漫画 · 读者票选",
+    "group": "social",
+    "source": "みんなのランキング",
+    "source_url": "https://ranking.net/rankings/best-horror-comics",
+    "updated": "2026-12-23",
+    "description": "聚焦灵异、怪谈与心理恐怖题材。日本读者投票社区みんなのランキング，共 339 票（139 人参与），取前 20 名。",
+    "entries": [
+      {
+        "id": 135740,
+        "title": "カラダ探し",
+        "position": 1,
+        "note": "89.1 点 · 50 人评分",
+        "source_url": "https://ranking.net/items/c3b7d8"
+      },
+      {
+        "id": 44750,
+        "title": "地獄先生ぬ〜べ〜",
+        "position": 2,
+        "note": "83.0 点 · 21 人评分",
+        "source_url": "https://ranking.net/items/bb0c6c"
+      },
+      {
+        "id": 111149,
+        "title": "ひぐらしのなく頃に 鬼隠し編",
+        "position": 3,
+        "note": "81.4 点 · 23 人评分",
+        "source_url": "https://ranking.net/items/a5d721"
+      },
+      {
+        "id": 202427,
+        "title": "笑ゥせぇるすまん",
+        "position": 4,
+        "note": "79.7 点 · 11 人评分",
+        "source_url": "https://ranking.net/items/84b6ad"
+      },
+      {
+        "id": 22738,
+        "title": "不安の種",
+        "position": 5,
+        "note": "79.6 点 · 18 人评分",
+        "source_url": "https://ranking.net/items/0b2943"
+      },
+      {
+        "id": 19198,
+        "title": "Another",
+        "position": 6,
+        "note": "78.5 点 · 9 人评分",
+        "source_url": "https://ranking.net/items/63f8e3"
+      },
+      {
+        "id": 77785,
+        "title": "サユリ",
+        "position": 7,
+        "note": "75.2 点 · 5 人评分",
+        "source_url": "https://ranking.net/items/1124c5"
+      },
+      {
+        "id": 116538,
+        "title": "ゲゲゲの鬼太郎",
+        "position": 8,
+        "note": "75.0 点 · 7 人评分",
+        "source_url": "https://ranking.net/items/8e9fb2"
+      },
+      {
+        "id": 68347,
+        "title": "悪の教典",
+        "position": 9,
+        "note": "74.0 点 · 8 人评分",
+        "source_url": "https://ranking.net/items/6c8620"
+      },
+      {
+        "id": 21529,
+        "title": "絶叫学級",
+        "position": 10,
+        "note": "73.1 点 · 10 人评分",
+        "source_url": "https://ranking.net/items/dc252f"
+      },
+      {
+        "id": 23422,
+        "title": "神さまの言うとおり",
+        "position": 11,
+        "note": "72.3 点 · 19 人评分",
+        "source_url": "https://ranking.net/items/c45192"
+      },
+      {
+        "id": 12543,
+        "title": "彼岸島",
+        "position": 12,
+        "note": "71.4 点 · 14 人评分",
+        "source_url": "https://ranking.net/items/68b2c1"
+      },
+      {
+        "id": 161822,
+        "title": "今夜は月が綺麗ですが、とりあえず死ね",
+        "position": 13,
+        "note": "70.2 点 · 5 人评分",
+        "source_url": "https://ranking.net/items/34cc5d"
+      },
+      {
+        "id": 274842,
+        "title": "ガンニバル",
+        "position": 14,
+        "note": "70.1 点 · 6 人评分",
+        "source_url": "https://ranking.net/items/8c84c3"
+      },
+      {
+        "id": 26660,
+        "title": "漂流教室",
+        "position": 15,
+        "note": "68.8 点 · 7 人评分",
+        "source_url": "https://ranking.net/items/ce7259"
+      },
+      {
+        "id": 10017,
+        "title": "座敷女",
+        "position": 16,
+        "note": "68.5 点 · 6 人评分",
+        "source_url": "https://ranking.net/items/132976"
+      },
+      {
+        "id": 90597,
+        "title": "トモダチゲーム",
+        "position": 17,
+        "note": "67.8 点 · 7 人评分",
+        "source_url": "https://ranking.net/items/a88793"
+      },
+      {
+        "id": 24569,
+        "title": "アイアムアヒーロー",
+        "position": 18,
+        "note": "67.2 点 · 5 人评分",
+        "source_url": "https://ranking.net/items/6820a0"
+      },
+      {
+        "id": 194781,
+        "title": "骨が腐るまで",
+        "position": 19,
+        "note": "67.0 点 · 5 人评分",
+        "source_url": "https://ranking.net/items/4ca23b"
+      },
+      {
+        "id": 65455,
+        "title": "冷たい校舎の時は止まる",
+        "position": 20,
+        "note": "65.9 点 · 2 人评分",
+        "source_url": "https://ranking.net/items/92a70c"
+      }
+    ]
+  },
+  {
+    "id": "rn-utsu",
+    "title": "致郁阴影 · 读者票选",
+    "group": "social",
+    "source": "みんなのランキング",
+    "source_url": "https://ranking.net/rankings/best-utsu-manga",
+    "updated": "2026-09-22",
+    "description": "聚焦致郁、黑深残与强烈心理冲击题材。日本读者投票社区みんなのランキング，共 1,002 票（618 人参与），取前 20 名。",
+    "entries": [
+      {
+        "id": 36261,
+        "title": "おやすみプンプン",
+        "position": 1,
+        "note": "83.6 点 · 218 人评分",
+        "source_url": "https://ranking.net/items/11ac7d"
+      },
+      {
+        "id": null,
+        "title": "ミスミソウ",
+        "position": 2,
+        "note": "74.8 点 · 121 人评分",
+        "source_url": "https://ranking.net/items/658117"
+      },
+      {
+        "id": 41114,
+        "title": "なるたる",
+        "position": 3,
+        "note": "70.8 点 · 46 人评分",
+        "source_url": "https://ranking.net/items/4fc9a0"
+      },
+      {
+        "id": 15839,
+        "title": "ぼくらの",
+        "position": 4,
+        "note": "69.0 点 · 68 人评分",
+        "source_url": "https://ranking.net/items/7d04c2"
+      },
+      {
+        "id": 69731,
+        "title": "闇金ウシジマくん",
+        "position": 5,
+        "note": "68.6 点 · 54 人评分",
+        "source_url": "https://ranking.net/items/56ac91"
+      },
+      {
+        "id": 119393,
+        "title": "メイドインアビス",
+        "position": 6,
+        "note": "66.2 点 · 49 人评分",
+        "source_url": "https://ranking.net/items/ad82e1"
+      },
+      {
+        "id": 37992,
+        "title": "ブラッドハーレーの馬車",
+        "position": 7,
+        "note": "64.5 点 · 41 人评分",
+        "source_url": "https://ranking.net/items/b133ad"
+      },
+      {
+        "id": 52410,
+        "title": "空が灰色だから",
+        "position": 8,
+        "note": "63.6 点 · 24 人评分",
+        "source_url": "https://ranking.net/items/f29d0e"
+      },
+      {
+        "id": null,
+        "title": "大好きが虫はタダシくんの",
+        "position": 9,
+        "note": "61.9 点 · 27 人评分",
+        "source_url": "https://ranking.net/items/c8edd7"
+      },
+      {
+        "id": 62917,
+        "title": "がっこうぐらし!",
+        "position": 10,
+        "note": "59.8 点 · 35 人评分",
+        "source_url": "https://ranking.net/items/7e7397"
+      },
+      {
+        "id": 11882,
+        "title": "エルフェンリート",
+        "position": 11,
+        "note": "59.7 点 · 21 人评分",
+        "source_url": "https://ranking.net/items/ff8088"
+      },
+      {
+        "id": 54605,
+        "title": "魔法少女・オブ・ジ・エンド",
+        "position": 12,
+        "note": "59.3 点 · 27 人评分",
+        "source_url": "https://ranking.net/items/95ef0f"
+      },
+      {
+        "id": 111149,
+        "title": "ひぐらしのなく頃に 鬼隠し編",
+        "position": 13,
+        "note": "59.1 点 · 21 人评分",
+        "source_url": "https://ranking.net/items/a5d721"
+      },
+      {
+        "id": 44742,
+        "title": "最終兵器彼女",
+        "position": 14,
+        "note": "58.9 点 · 27 人评分",
+        "source_url": "https://ranking.net/items/840065"
+      },
+      {
+        "id": 213891,
+        "title": "ねこぢるうどん",
+        "position": 15,
+        "note": "57.3 点 · 16 人评分",
+        "source_url": "https://ranking.net/items/b49531"
+      },
+      {
+        "id": 169026,
+        "title": "僕たちがやりました",
+        "position": 16,
+        "note": "57.0 点 · 14 人评分",
+        "source_url": "https://ranking.net/items/105c99"
+      },
+      {
+        "id": null,
+        "title": "砂糖菓子の弾丸は撃ちぬけない A Lollypop or A Bullet",
+        "position": 17,
+        "note": "54.5 点 · 11 人评分",
+        "source_url": "https://ranking.net/items/05fd49"
+      },
+      {
+        "id": 300431,
+        "title": "少年のアビス",
+        "position": 18,
+        "note": "53.2 点 · 18 人评分",
+        "source_url": "https://ranking.net/items/e79000"
+      },
+      {
+        "id": 32654,
+        "title": "ホムンクルス",
+        "position": 19,
+        "note": "53.1 点 · 5 人评分",
+        "source_url": "https://ranking.net/items/062130"
+      },
+      {
+        "id": 111590,
+        "title": "宝石の国",
+        "position": 20,
+        "note": "52.5 点 · 16 人评分",
+        "source_url": "https://ranking.net/items/d97427"
+      }
+    ]
+  }
+]

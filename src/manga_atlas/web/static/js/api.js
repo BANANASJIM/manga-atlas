@@ -66,6 +66,8 @@ export const favorite = (id, on, status) => {
 
 export const favorites = (signal) => getJSON(API.favorites, signal);
 
+export const rankings = (params, signal) => getJSON(`${API.rankings}?${params}`, signal);
+
 export const history = (signal) => getJSON(API.history, signal);
 
 export const deleteHistory = (mangaId) =>

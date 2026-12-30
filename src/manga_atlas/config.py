@@ -83,6 +83,8 @@ class Settings:
     region_entity_min_works: int = 15  # a publisher/magazine predicts region from this many works
     region_entity_min_share: float = 0.9  # ...when this share of them agree
     score_min_votes: int = 20  # sorting by score puts works with fewer votes last
+    search_uploads_batch: int = 500  # mapped manga per local Suwayomi query
+    search_uploads_ttl_s: float = 60.0
     search_limit: int = 50
     search_max_limit: int = 200
     item_authors_max: int = 3  # creators a result row names
@@ -97,6 +99,70 @@ class Settings:
     cover_concurrency: int = 4
     cover_timeout_s: float = 10.0
     cover_miss_ttl_s: float = 3600.0
+
+    # Local Japanese manga rankings. The recent window includes the archive year.
+    ranking_next_rss: str = "https://www.thenextmanga.com/rss/category/おすすめ・◯選"
+    ranking_next_features: int = 6  # most recent numbered manga selections
+    ranking_ikkan_atom: str = "https://happysad.jugem.jp/?mode=atom"
+    ranking_utopia_url: str = "https://manga-utopia.com/topics"
+    ranking_utopia_issues: int = 3  # recent monthly new-release selections
+    ranking_minna_url: str = "https://minnanobook.com/picks"
+    ranking_minna_issues: int = 6  # recent weekly editorial picks
+    ranking_realsound_url: str = "https://realsound.jp/book/?s=BEST5"
+    ranking_realsound_features: int = 3  # recent editor annual BEST5 features
+    ranking_mangapedia_url: str = "https://mangapedia.com/gd/"
+    ranking_mangapedia_features: int = 8  # recent editorial theme guides
+    ranking_x_url: str = "https://imabazu.com/anime/"
+    ranking_x_post_url: str = "https://x.com/"
+    ranking_x_min_title: int = 4
+    ranking_x_ignore: tuple[str, ...] = ("アニメ", "マンガ", "イラスト", "新連載", "オリジナル")
+    ranking_oricon_url: str = (
+        "https://life.oricon.co.jp/rank-manga-apps/special/column/comic-ranking-boys/"
+    )
+    ranking_oricon_archive: str = "https://www.oricon.co.jp/rank/obc/w/{date}/"
+    ranking_oricon_limit: int = 20
+    ranking_comic_days_url: str = "https://comic-days.com/ranking"
+    ranking_comic_days_limit: int = 20
+    ranking_comic_days_suspense_genre: str = "サスペンス"
+    ranking_comic_days_suspense_url: str = (
+        "https://comic-days.com/ranking?name=%E3%82%B5%E3%82%B9%E3%83%9A%E3%83%B3%E3%82%B9"
+    )
+    ranking_community_url: str = "https://ranking.net/rankings/{slug}"
+    ranking_community_limit: int = 20
+    ranking_community_min: int = 10
+    ranking_community_boards: tuple[str, ...] = (
+        "rn-grotesque:best-grotesque-manga",
+        "rn-utsu:best-utsu-manga",
+        "rn-horror:best-horror-comics",
+        "rn-suspense:best-suspense-comics",
+        "rn-detective:best-detective-manga",
+        "rn-mind-game:best-mind-game-manga",
+        "rn-time-leap:best-time-leap-manga",
+        "rn-deathgame:best-deathgame-manga",
+    )
+    ranking_konomanga_url: str = "https://www.hobiwo.com/entry/konomanga"
+    ranking_yome_url: str = "https://ja.wikipedia.org/wiki/%E3%81%93%E3%81%AE%E3%83%9E%E3%83%B3%E3%82%AC%E3%82%92%E8%AA%AD%E3%82%81!"
+    ranking_tezuka_url: str = "https://www.asahi.com/corporate/award/tezuka/12125639"
+    ranking_jca_url: str = "https://nihonmangakakyokai.or.jp/about/about07"
+    ranking_tsugi_url: str = "https://tsugimanga.jp/winners_announcement/{category}"
+    ranking_cmoa_url: str = "https://www.cmoa.jp/special/?page_id={prize}"
+    ranking_note_rss: str = "https://note.jp/rss"
+    ranking_annual_min_match: float = 0.5
+    ranking_taisho_min: int = 10
+    ranking_shogakukan_min: int = 3
+    ranking_tezuka_min: int = 3
+    ranking_jca_min: int = 2
+    ranking_limit: int = 50
+    ranking_min_votes: int = 20
+    ranking_min_sources: int = 2  # distinct publishers needed for 多榜入选
+    ranking_recent_years: int = 5
+    ranking_genres: tuple[str, ...] = (
+        "恋爱", "搞笑", "校园", "奇幻", "日常", "百合", "战斗", "悬疑", "异世界", "科幻",
+        "治愈", "青春", "热血", "冒险", "剧情", "恐怖", "推理", "运动", "美食", "历史",
+        "职场", "音乐", "惊悚", "穿越", "后宫", "转生", "犯罪", "家庭", "魔法", "末世",
+        "猎奇", "黑暗", "致郁", "血腥", "智斗", "轮回", "生存", "怪谈",
+        "少年", "少女", "青年", "BL", "短篇", "四格",
+    )  # fmt: skip
 
     # Supplementary tag sources beside Bangumi; each keeps its cache in data_dir/<source key>.
     wikidata_sparql_url: str = "https://query.wikidata.org/sparql"  # P5732 links and zh labels
@@ -168,6 +234,42 @@ class Settings:
     reader_page_timeout_s: float = 20.0
 
     def __post_init__(self) -> None:
+        if self.search_uploads_batch < 1 or self.search_uploads_ttl_s < 0:
+            raise ValueError("search_uploads_batch must be positive and search_uploads_ttl_s >= 0")
+        if (
+            min(
+                self.ranking_next_features,
+                self.ranking_utopia_issues,
+                self.ranking_minna_issues,
+                self.ranking_realsound_features,
+                self.ranking_mangapedia_features,
+            )
+            < 1
+        ):
+            raise ValueError("indie feature and issue counts must be positive")
+        if (
+            self.ranking_x_min_title < 1
+            or min(self.ranking_oricon_limit, self.ranking_comic_days_limit) < 1
+            or self.ranking_community_min < 1
+            or self.ranking_community_limit < self.ranking_community_min
+        ):
+            raise ValueError("ranking limits and minimums must be positive and ordered")
+        if not 0 < self.ranking_annual_min_match <= 1:
+            raise ValueError("ranking_annual_min_match must be in (0, 1]")
+        if (
+            min(
+                self.ranking_taisho_min,
+                self.ranking_shogakukan_min,
+                self.ranking_tezuka_min,
+                self.ranking_jca_min,
+            )
+            < 1
+        ):
+            raise ValueError("minimum award sizes must be positive")
+        if self.ranking_min_sources < 2:
+            raise ValueError("ranking_min_sources must be at least 2")
+        if self.ranking_limit < 1 or self.ranking_recent_years < 1 or self.ranking_min_votes < 0:
+            raise ValueError("ranking_limit and ranking_recent_years must be positive, votes >= 0")
         if (self.ssl_certfile is None) != (self.ssl_keyfile is None):
             raise ValueError("ssl_certfile and ssl_keyfile must be set together")
 

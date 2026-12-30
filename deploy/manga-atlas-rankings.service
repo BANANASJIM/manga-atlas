@@ -1,0 +1,7 @@
+[Unit]
+Description=MangaAtlas weekly manga rankings
+After=manga-atlas-build.service
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/manga-atlas refresh-rankings

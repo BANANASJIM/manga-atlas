@@ -7,8 +7,9 @@ from ipaddress import ip_address
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request, Response
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.types import Scope
 
 from manga_atlas.availability.api import router as availability_router
 from manga_atlas.config import Settings, load
@@ -22,6 +23,21 @@ WRITE_HEADER = "x-atlas"
 SAFE_METHODS = frozenset({"GET", "HEAD"})
 API_PREFIX = "/api/"
 DATA_PREFIXES = (API_PREFIX, "/cover/")  # not pages; a cover may be fetched from Bangumi
+
+
+class _NoCacheStaticFiles(StaticFiles):
+    async def get_response(self, path: str, scope: Scope) -> Response:
+        res = await super().get_response(path, scope)
+        res.headers.setdefault("Cache-Control", "no-cache")
+        return res
+
+
+def _static_version(directory: Path) -> str:
+    latest = 0
+    for item in directory.rglob("*"):
+        if item.is_file():
+            latest = max(latest, item.stat().st_mtime_ns)
+    return format(latest // 1_000_000, "x")
 
 
 def _page_navigation(request: Request) -> bool:
@@ -108,13 +124,29 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(reader_router)
 
     if STATIC_DIR.is_dir():
-        app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+        static_files = _NoCacheStaticFiles(directory=STATIC_DIR)
+
+        @app.api_route(
+            "/static/v/{ver}/{asset:path}",
+            methods=["GET", "HEAD"],
+            include_in_schema=False,
+        )
+        async def versioned_static(ver: str, asset: str, request: Request) -> Response:
+            return await static_files.get_response(asset, request.scope)
+
+        app.mount("/static", static_files, name="static")
 
     @app.get("/{path:path}", include_in_schema=False)
-    async def spa(path: str) -> FileResponse:
+    async def spa(path: str) -> Response:
         index = STATIC_DIR / "index.html"
         if f"/{path}".startswith(API_PREFIX) or not index.exists():
             raise HTTPException(status_code=404)
-        return FileResponse(index)
+        ver = _static_version(STATIC_DIR)
+        html = (
+            index.read_text("utf-8")
+            .replace('href="/static/app.css"', f'href="/static/v/{ver}/app.css"', 1)
+            .replace('src="/static/js/main.js"', f'src="/static/v/{ver}/js/main.js"', 1)
+        )
+        return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
 
     return app

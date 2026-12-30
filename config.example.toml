@@ -10,6 +10,17 @@
 # suwayomi_url = "http://127.0.0.1:4567"
 # data_dir = "~/.local/share/manga-atlas"
 
+# Search by latest chapter upload. Reads the local Suwayomi cache only.
+# search_uploads_batch = 500
+# search_uploads_ttl_s = 60.0
+
+# Rankings. Set ranking_genres to replace the genre list.
+# ranking_limit = 50
+# ranking_min_sources = 2  # distinct sources on the combined chart
+# ranking_min_votes = 20  # score-based boards
+# ranking_recent_years = 5  # including the archive year
+# ranking_genres = ["恋爱", "冒险", "悬疑"]
+
 # Sources to check for each work, in this order. A `sources` list replaces the default one (the
 # publishers' own Japanese sites), so list every source you want. The ids below are those of the
 # Suwayomi extensions with these names; docs/configuration.md shows how to look up others.

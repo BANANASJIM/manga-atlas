@@ -5,8 +5,10 @@ import { personInfo } from './store.js';
 import { W } from './words.js';
 
 export function emptyState() {
-  return { q: '', t: [], x: [], a: '', y: '', st: '', region: '', min: '', read: false, fav: false, sort: '', view: 'grid' };
+  return { q: '', t: [], x: [], a: '', y: '', st: '', region: '', min: '', read: false, fav: false, sort: '', seed: '', view: 'grid' };
 }
+
+export const freshSeed = () => String(Math.floor(Math.random() * 2_000_000_000) + 1);
 
 export const uniq = (list) => [...new Set(list)];
 const splitList = (v) => uniq((v || '').split(LIST_SEP).map((s) => s.trim()).filter(Boolean));
@@ -26,6 +28,8 @@ export function parseState(search) {
   s.fav = p.get('fav') === '1';
   const sort = p.get('sort') || '';
   s.sort = sort === TEXT_SORT || SORTS.includes(sort) ? sort : '';
+  const rawSeed = p.get('seed') || '';
+  s.seed = s.sort === 'random' && /^[1-9]\d{0,9}$/.test(rawSeed) && Number(rawSeed) <= 2147483647 ? rawSeed : '';
   s.view = p.get('view') === 'list' ? 'list' : 'grid';
   return s;
 }
@@ -52,6 +56,7 @@ const join = (list) => list.map(([k, v]) => `${k}=${v}`).join('&');
 export function toSearch(s) {
   const list = pairs(s);
   if (s.sort) list.push(['sort', s.sort]);
+  if (s.sort === 'random' && s.seed) list.push(['seed', s.seed]);
   if (s.view === 'list') list.push(['view', 'list']);
   return list.length ? `?${join(list)}` : '';
 }
@@ -70,7 +75,10 @@ export function effectiveSort(s) {
 
 export function apiQuery(s, offset, limit) {
   const list = pairs(s);
-  list.push(['sort', effectiveSort(s)], ['offset', String(offset)], ['limit', String(limit)]);
+  const sort = effectiveSort(s);
+  list.push(['sort', sort]);
+  if (sort === 'random' && s.seed) list.push(['seed', s.seed]);
+  list.push(['offset', String(offset)], ['limit', String(limit)]);
   return join(list);
 }
 
@@ -103,7 +111,8 @@ export const onlyTag = (s, name) => ({ ...emptyState(), t: [name], read: s.read,
 export const dropText = (s) => ({ ...s, q: '', sort: s.sort === TEXT_SORT ? '' : s.sort });
 
 export function clearConditions(s) {
-  return { ...emptyState(), read: s.read, fav: s.fav, view: s.view, sort: s.sort === TEXT_SORT ? '' : s.sort };
+  const sort = s.sort === TEXT_SORT ? '' : s.sort;
+  return { ...emptyState(), read: s.read, fav: s.fav, view: s.view, sort, seed: sort === 'random' ? s.seed : '' };
 }
 
 // 作者 <name>; for a publisher, magazine or the like <role> <name>; a bare id until the name is known.

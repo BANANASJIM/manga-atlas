@@ -85,6 +85,10 @@ _RECENT_CHAPTERS = (
     f" first: $first) {{ nodes {{ {_CHAPTER_FIELDS}"
     " manga { id title sourceId thumbnailUrl inLibrary } } } }"
 )
+_LATEST_UPLOADS = (
+    "query LatestUploads($ids: [Int!]!) { mangas(filter: {id: {in: $ids}}) {"
+    " nodes { id sourceId latestUploadedChapter { uploadDate fetchedAt name } } } }"
+)
 _RECENT_UPDATES = (
     "query RecentUpdates($first: Int!) {"
     " chapters(filter: {inLibrary: {equalTo: true}}, orderBy: UPLOAD_DATE, orderByType: DESC,"
@@ -180,6 +184,15 @@ class Chapter:
     is_bookmarked: bool = False
     scanlator: str | None = None
     is_downloaded: bool = False
+    fetched_at: int = 0
+
+
+@dataclass(frozen=True)
+class MangaUpload:
+    manga_id: int
+    source_id: str
+    upload_date: int
+    name: str
     fetched_at: int = 0
 
 
@@ -304,6 +317,8 @@ class SuwayomiAPI(SourceAPI, Protocol):
     async def set_in_library(self, manga_id: int, in_library: bool) -> None: ...
 
     async def recent_chapters(self, limit: int = 50) -> list[RecentRead]: ...
+
+    async def latest_uploads(self, manga_ids: Iterable[int]) -> list[MangaUpload]: ...
 
     async def recent_updates(self, limit: int = 100) -> list[RecentRead]: ...
 
@@ -623,6 +638,31 @@ class SuwayomiClient:
     async def recent_chapters(self, limit: int = 50) -> list[RecentRead]:
         data = await self._call(_RECENT_CHAPTERS, {"first": limit})
         return self._parse_recent(data["chapters"]["nodes"])
+
+    async def latest_uploads(self, manga_ids: Iterable[int]) -> list[MangaUpload]:
+        """One cached chapter per mapped manga, including titles outside the library."""
+        ids = list(manga_ids)
+        if not ids:
+            return []
+        data = await self._call(_LATEST_UPLOADS, {"ids": ids})
+        uploads = []
+        try:
+            for manga in data["mangas"]["nodes"]:
+                chapter = manga.get("latestUploadedChapter") or {}
+                uploaded = _as_int(chapter.get("uploadDate"))
+                if uploaded > 0:
+                    uploads.append(
+                        MangaUpload(
+                            int(manga["id"]),
+                            str(manga["sourceId"]),
+                            uploaded,
+                            str(chapter.get("name") or ""),
+                            _as_int(chapter.get("fetchedAt")),
+                        )
+                    )
+        except (AttributeError, KeyError, TypeError, ValueError, OverflowError) as e:
+            raise SuwayomiUnavailable("invalid latest chapter reply") from e
+        return uploads
 
     async def recent_updates(self, limit: int = 100) -> list[RecentRead]:
         data = await self._call(_RECENT_UPDATES, {"first": limit})

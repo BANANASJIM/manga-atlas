@@ -16,7 +16,8 @@ MangaAtlas 是单人使用的本地 Web 应用。它从 Bangumi 每周发布的 
 
 ## 功能
 
-- **边输边搜**：可按中文（简体或繁体）标题、日文标题或任意别名搜索；可包含或排除标签（`#百合 -#恐怖`），也可按作者（`作者:`）、年份、状态、地区和最低评分筛选。可按排名、热度、评分、日期或收藏时间排序。分面计数随每次改动同步更新，每个视图都是一个 URL，所以书签就是保存下来的搜索。
+- **边输边搜** 支持中文（简繁体）、日文标题及别名，按标签（`#百合 -#恐怖`）、作者（`作者:`）、年份、状态、地区和最低评分筛选。可按排名、热度、评分、发行日期、最近更新、收藏时间或随机排序（支持一键随机抽看一本）。每次筛选都会更新结果数，可以用浏览器书签保存搜索。
+- **榜单**（`/rankings`）汇集日本漫画奖、单行本周销量、X 话题、独立站推荐和分题材口碑榜。既能看多家共同选中的作品，也能找独立站推荐、主流榜单还没收录的漫画。每部作品都可以追溯入选来源。详见[榜单更新](docs/configuration.zh-CN.md#榜单更新)。
 - **在哪读**：作品页会询问每个已配置的源，并分别标上 ✓（同一部作品）或 ≈（很可能是同一部作品，例如译名不同但作者一致）。「只看能读」只保留已知有某个源收录的作品；「检查本页」会检查整页结果。
 - **内建阅读器与移动端 PWA**：点可读源直接进入章节目录与全屏阅读器（条漫竖滚、日漫右→左、单页左→右、日漫双页自动识别跨页），支持按漫画记阅读模式、双击放大、深夜背景与亮度调暗、下一话预加载、批量标已读、章节书签、预缓存下载、多源切源与站内搜源绑定；Suwayomi 始终只监听 `127.0.0.1`。
 - **追更动态**、**收藏与书架**及**阅读历史**：按天聚合书架新更章节并支持一键刷新全书架，收藏支持 `在追`/`想看`/`看完`/`搁置` 状态分组，阅读进度自动写回 Suwayomi 一键续看。
@@ -56,9 +57,11 @@ uv run manga-atlas serve    # 然后打开 http://127.0.0.1:4568
 uv tool install .          # 把 manga-atlas 命令装到 ~/.local/bin
 mkdir -p ~/.config/systemd/user
 cp deploy/manga-atlas.service deploy/manga-atlas-build.* ~/.config/systemd/user/
+cp deploy/manga-atlas-rankings.* ~/.config/systemd/user/
 systemctl --user daemon-reload
 systemctl --user enable --now manga-atlas.service       # http://127.0.0.1:4568
 systemctl --user enable --now manga-atlas-build.timer   # 可选：每周重建
+systemctl --user enable --now manga-atlas-rankings.timer  # 可选，每周更新外部榜单
 ```
 
 `git pull` 之后，请运行 `uv tool install --reinstall .` 和 `systemctl --user restart manga-atlas`。想在开机时（而不是登录时）启动，请运行 `loginctl enable-linger`。

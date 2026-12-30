@@ -9,15 +9,25 @@ import {
   LINKS,
   PRELOAD_AHEAD,
   PROGRESS_SAVE_MS,
+  PULL_ARM_ZONE_PX,
+  PULL_BACKTRACK_PX,
   PULL_BOTTOM_SLOP_PX,
-  PULL_EDGE_GUARD_PX,
+  PULL_CLICK_SUPPRESS_MS,
+  PULL_HORIZONTAL_RATIO,
+  PULL_HORIZONTAL_SLOP_PX,
+  PULL_LOCK_PX,
   PULL_NEXT_RESET_MS,
+  PULL_NEXT_TOUCH_GUARD_MS,
   PULL_NEXT_TOUCH_PX,
   PULL_NEXT_WHEEL_ABSORB_MAX_MS,
   PULL_NEXT_WHEEL_GAP_MS,
   PULL_NEXT_WHEEL_GRACE_MS,
   PULL_NEXT_WHEEL_PX,
   PULL_NEXT_WHEEL_STEP_MAX,
+  PULL_TRUE_BOTTOM_PX,
+  PULL_VISUAL_MAX_PX,
+  READER_GESTURES,
+  READER_HIDE_SCROLL_PX,
   READER_PREFS_KEY,
 } from './settings.js';
 import { shell } from './shell.js';
@@ -29,7 +39,6 @@ const FITS = ['width', 'height', 'compact'];
 const BGS = ['black', 'gray', 'light'];
 const PREFETCH_TTL_MS = 60_000;
 const PREFETCH_MAX = 4;
-const CLICK_DELAY_MS = 220;
 const DEFAULT_PREFS = {
   mode: 'vertical',
   fit: 'width',
@@ -40,9 +49,10 @@ const DEFAULT_PREFS = {
   perManga: {},
 };
 
-let progressChain = Promise.resolve();
+let progressChain = null;
+const pendingProgress = new Map();
 const prefetchedChapters = new Map(); // key -> { at, data, promise }
-let pendingStartChapterId = null;
+let pendingChapter = null;
 let wheelAbsorber = null;
 
 function stopWheelAbsorber() {
@@ -90,9 +100,14 @@ export function clearPrefetch() {
 }
 
 function markPrefetchedChapterRead(chapterId) {
-  for (const entry of prefetchedChapters.values()) {
-    const ch = entry.data?.chapters?.find((c) => c.id === chapterId);
+  const markRead = (data) => {
+    const ch = data.chapters?.find((c) => c.id === chapterId);
     if (ch) ch.is_read = true;
+    if (data.chapter?.id === chapterId) data.chapter.is_read = true;
+  };
+  for (const entry of prefetchedChapters.values()) {
+    if (entry.data) markRead(entry.data);
+    else entry.promise.then(markRead, () => {});
   }
 }
 
@@ -112,9 +127,10 @@ function storePrefetch(key, entry) {
 }
 
 function enqueueProgress(fn) {
-  const next = progressChain.catch(() => {}).then(fn);
-  progressChain = next.catch(() => {});
-  return next;
+  const next = (progressChain ? progressChain.then(fn) : fn()).finally(() => {
+    if (progressChain === next) progressChain = null;
+  });
+  progressChain = next;
 }
 
 function loadPrefs() {
@@ -188,6 +204,87 @@ function nextResumeId(chapters) {
   return (chapters.find((c) => !c.is_read) || chapters.at(-1)).id;
 }
 
+function centerChapter(row) {
+  const list = row.closest('.rd-ch-list');
+  if (!list) {
+    row.scrollIntoView({ block: 'center' });
+    return;
+  }
+  // Keep the underlying page stationary when navigating the fixed drawer.
+  const offset = row.getBoundingClientRect().top - list.getBoundingClientRect().top;
+  list.scrollTop += offset - (list.clientHeight - row.offsetHeight) / 2;
+}
+
+// Keep the same rows while typing. The chapter index also retains the filter across updates.
+function chapterFilter(chapters, list, state, currentId, onClose) {
+  const rows = Array.from(list.children);
+  const names = chapters.map((ch) => [ch.name, ch.chapter_number, ch.name ? '' : ch.source_order]
+    .join(' ').normalize('NFKC').toLowerCase());
+  const empty = h('p.ch-no-match', { role: 'status' });
+  const input = h('input', {
+    type: 'search',
+    value: state.query,
+    placeholder: W.reader.findChapter,
+    'aria-label': W.reader.findChapter,
+    onkeydown: (e) => {
+      if (e.key !== 'Escape' || e.isComposing) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (input.value) {
+        state.query = input.value = '';
+        filter();
+      } else if (onClose) onClose();
+      else input.blur();
+    },
+    oninput: () => {
+      state.query = input.value;
+      filter();
+    },
+  });
+  const bookmarks = h('button.ch-filter-btn', {
+    type: 'button',
+    title: W.reader.showBookmarks,
+    'aria-label': W.reader.showBookmarks,
+    onclick: () => {
+      state.bookmarks = !state.bookmarks;
+      filter();
+    },
+  }, icon('star'));
+  const current = rows[chapters.findIndex((ch) => ch.id === currentId)];
+  const locate = current && h('button.ch-filter-btn', {
+    type: 'button',
+    title: W.reader.jumpCurrent,
+    'aria-label': W.reader.jumpCurrent,
+    onclick: () => {
+      state.query = input.value = '';
+      state.bookmarks = false;
+      filter();
+      centerChapter(current);
+    },
+  }, icon('locate'));
+
+  function filter() {
+    const term = state.query.trim().normalize('NFKC').toLowerCase();
+    let matches = 0;
+    rows.forEach((row, i) => {
+      row.hidden = (state.bookmarks && !chapters[i].is_bookmarked) || !names[i].includes(term);
+      if (!row.hidden) matches++;
+    });
+    bookmarks.setAttribute('aria-pressed', String(state.bookmarks));
+    list.hidden = matches === 0;
+    empty.hidden = matches > 0;
+    empty.textContent = matches ? '' : W.reader.noChapterMatch;
+    list.scrollTop = 0;
+  }
+
+  filter();
+  return [
+    h('div.ch-filter', null, h('label.ch-search', null, icon('search'), input), bookmarks, locate),
+    empty,
+    list,
+  ];
+}
+
 // ---- Chapter list view (/read/:mangaId) ----
 
 export function renderReaderIndex(root, mangaId, loc) {
@@ -199,6 +296,7 @@ export function renderReaderIndex(root, mangaId, loc) {
   let refreshError = '';
   let cacheNotice = '';
   let cacheTimer = null;
+  const filters = { query: '', bookmarks: false };
 
   shell.setQuery('');
   shell.setSwitches(null);
@@ -394,10 +492,16 @@ export function renderReaderIndex(root, mangaId, loc) {
           draw();
         },
       },
+      icon('order'),
       prefs.desc ? W.reader.orderDesc : W.reader.orderAsc,
     );
 
+    const firstUnread = chapters.findIndex((ch) => !ch.is_read);
+    const rows = chapters.map((ch, i) =>
+      chapterRow(ch, manga.id, workId, ch.id === resumeId, chapters, batchMax, i, firstUnread),
+    );
     const ordered = prefs.desc ? [...chapters].reverse() : chapters;
+    const list = h('ul.ch-list', null, prefs.desc ? rows.reverse() : rows);
     const meta = [manga.source_name, manga.author, chapters.length ? W.reader.chapterCount(chapters.length) : '']
       .filter(Boolean)
       .join(` ${W.sep} `);
@@ -424,22 +528,23 @@ export function renderReaderIndex(root, mangaId, loc) {
             h('h1.ch-title', null, title),
             manga.title && manga.title !== title ? h('p.aliases', null, manga.title) : null,
             meta ? h('p.ch-meta', null, meta) : null,
-            h(
-              'div.ch-actions',
-              null,
-              resumeCh
-                ? h(
-                    'a.btn.primary.ch-start',
-                    { href: LINKS.readChapter(manga.id, resumeCh.id, workId), 'data-link': '' },
-                    hasProgress ? W.reader.continueRead(resumeCh.name) : W.reader.startRead,
-                  )
-                : null,
-              libBtn,
-              favBtn,
-              cacheBtn,
-              refreshBtn,
-              altSelect,
-            ),
+          ),
+          h(
+            'div.ch-actions',
+            null,
+            resumeCh
+              ? h(
+                  'a.btn.primary.ch-start',
+                  { href: LINKS.readChapter(manga.id, resumeCh.id, workId), 'data-link': '' },
+                  icon('book'),
+                  h('span', null, hasProgress ? W.reader.continueRead(resumeCh.name) : W.reader.startRead),
+                )
+              : null,
+            libBtn,
+            favBtn,
+            cacheBtn,
+            refreshBtn,
+            altSelect,
           ),
         ),
         refreshError
@@ -460,18 +565,14 @@ export function renderReaderIndex(root, mangaId, loc) {
             orderBtn,
           ),
           ordered.length
-            ? h(
-                'ul.ch-list',
-                null,
-                ordered.map((ch) => chapterRow(ch, manga.id, workId, ch.id === resumeId, chapters, batchMax)),
-              )
+            ? chapterFilter(ordered, list, filters, resumeId)
             : h('p.empty-sub', null, W.reader.emptyChapters),
         ),
       ),
     );
   }
 
-  function chapterRow(ch, mid, workId, isResume, ascChapters, batchMax) {
+  function chapterRow(ch, mid, workId, isResume, ascChapters, batchMax, chIdx, firstUnread) {
     const tag = ch.is_read
       ? h('span.ch-tag.done', null, W.reader.readTag)
       : ch.last_page_read > 0
@@ -506,8 +607,7 @@ export function renderReaderIndex(root, mangaId, loc) {
       ch.is_bookmarked ? W.fav.mark.on : W.fav.mark.off,
     );
 
-    const chIdx = ascChapters.findIndex((c) => c.id === ch.id);
-    const hasUnreadBefore = chIdx >= 0 && ascChapters.slice(0, chIdx + 1).some((c) => !c.is_read);
+    const hasUnreadBefore = firstUnread >= 0 && firstUnread <= chIdx;
     const markBtn = h(
       'button.ch-act',
       {
@@ -563,14 +663,19 @@ export function renderReaderIndex(root, mangaId, loc) {
 export function renderReaderChapter(root, mangaId, chapterId, loc) {
   const ctrl = new AbortController();
   const askedWork = workParam(loc);
-  const forceStart = pendingStartChapterId === chapterId;
-  pendingStartChapterId = null;
+  const transition = pendingChapter?.id === chapterId ? pendingChapter : null;
+  const forceStart = transition?.fromStart;
+  pendingChapter = null;
   const prefs = loadPrefs();
   let mode = modeFor(prefs, mangaId);
   let data = null;
   let pages = [];
   let currentPage = 0;
-  let hudVisible = true;
+  let hudVisible = transition?.hudVisible ?? true;
+  let hudScrollStart = null;
+  let previousScrollY = 0;
+  let seeking = false;
+  let noticeTimer = null;
   let drawerOpen = false;
   let settingsOpen = false;
   let saveTimer = null;
@@ -578,29 +683,42 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
   let lastSavedKey = '';
   let scrollRaf = 0;
   let initialRaf = 0;
-  let initialRaf2 = 0;
   let ready = false;
   let navigating = false;
   let userScrolled = false;
-  let initialTargetPage = 0;
-  let touchStart = null;
+  let verticalPages = [];
+  let pageOffset = 0;
+  let positionedY = null;
   let pullTouch = null;
+  let pullMoveListening = false;
+  let scrollGuardUntil = 0;
+  let suppressClickUntil = 0;
+  let wasAtBottom = false;
+  let lastBottomScrollY = null;
+  let lastViewportWidth = window.innerWidth;
+  let lastViewportHeight = Math.round(window.visualViewport?.height ?? window.innerHeight);
   let wheelPull = 0;
   let bottomSince = 0;
   let lastWheelAt = 0;
   let wheelArmed = false;
   let wheelResetTimer = null;
-  let lastTap = { t: 0, x: 0, y: 0 };
   let zoomOn = false;
-  let zoomOrigin = '50% 50%';
   let panX = 0;
   let panY = 0;
-  let drag = null;
   let nextPrefetched = false;
   const widePages = new Set();
-  const loadedPages = new Set();
   const preloaded = new Set();
   const els = {};
+  // Short panels can expose more pages than the normal preload window.
+  const visiblePages = new IntersectionObserver((entries) => {
+    for (const { target, isIntersecting } of entries) {
+      if (isIntersecting && target.isConnected) loadVerticalPage(Number(target.dataset.page));
+    }
+  });
+  // Tabbing through the toolbar must never scroll an unseen chapter ending into view.
+  const endButtons = new IntersectionObserver((entries) => {
+    for (const entry of entries) entry.target.tabIndex = entry.isIntersecting ? 0 : -1;
+  });
 
   shell.setQuery('');
   shell.setSwitches(null);
@@ -609,25 +727,33 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
   window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
 
   const zoomedViewport = () => (window.visualViewport?.scale ?? 1) > 1.05;
-  const atBottom = () => {
+  const bottomGap = () => {
+    const docHeight = document.documentElement.scrollHeight;
+    const layoutBottom = window.scrollY + window.innerHeight;
     const vv = window.visualViewport;
-    const viewBottom = vv ? vv.pageTop + vv.height : window.scrollY + window.innerHeight;
-    return viewBottom >= document.documentElement.scrollHeight - PULL_BOTTOM_SLOP_PX;
+    const viewBottom = vv && !zoomedViewport()
+      ? Math.max(layoutBottom, vv.pageTop + vv.height)
+      : vv
+        ? vv.pageTop + vv.height
+        : layoutBottom;
+    return Math.max(0, docHeight - viewBottom);
   };
+  const bottomSlop = () => {
+    const pad = els.vertical ? parseFloat(getComputedStyle(els.vertical).paddingBottom) || 0 : 0;
+    return Math.max(PULL_BOTTOM_SLOP_PX, Math.round(pad + 18));
+  };
+  const atBottom = () => bottomGap() <= bottomSlop();
+  // A retry or a mode switch can invalidate a previously loaded page.
   const lastPageSettled = () =>
-    Boolean(els.stage?.querySelector(`.rd-page[data-page="${pages.length - 1}"].loaded`));
+    Boolean(els.stage?.querySelector(`.rd-page[data-page="${pages.length - 1}"].loaded`)) &&
+    (mode !== 'spread' || !els.stage.querySelector('.rd-page:not(.loaded)'));
+  const canScrollReader = () =>
+    mode === 'vertical' && ready && !navigating && !drawerOpen && !settingsOpen && !seeking && !zoomedViewport();
   const canPullNext = () =>
-    Boolean(
-      mode === 'vertical' &&
-        ready &&
-        !navigating &&
-        data?.next_chapter_id &&
-        pages.length &&
-        !drawerOpen &&
-        !settingsOpen &&
-        lastPageSettled() &&
-        (currentPage === pages.length - 1 || pages.length === 1),
-    );
+    canScrollReader() && data?.next_chapter_id && currentPage === pages.length - 1 && lastPageSettled();
+  const canSelectLast = () =>
+    canScrollReader() && currentPage < pages.length - 1 && (positionedY !== null || window.scrollY === 0) && atBottom();
+  const guardActive = () => scrollGuardUntil > 0 && Date.now() < scrollGuardUntil && !userScrolled;
   const nextChapterName = () =>
     data?.chapters?.find((c) => c.id === data.next_chapter_id)?.name || '';
 
@@ -636,11 +762,36 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
       cancelAnimationFrame(initialRaf);
       initialRaf = 0;
     }
-    if (initialRaf2) {
-      cancelAnimationFrame(initialRaf2);
-      initialRaf2 = 0;
-    }
     document.documentElement.style.overflow = '';
+    document.body.style.overflow = '';
+  }
+
+  function flushVerticalPage() {
+    if (mode !== 'vertical' || !ready) return;
+    if (scrollRaf) {
+      cancelAnimationFrame(scrollRaf);
+      scrollRaf = 0;
+      updateVerticalPage();
+    } else if (positionedY === null && currentPage < pages.length - 1 && atBottom()) {
+      updateVerticalPage();
+    }
+  }
+
+  function shouldArmPullMove() {
+    if (!canScrollReader() || !pages.length) return false;
+    if (!data?.next_chapter_id && currentPage >= pages.length - 1) return false;
+    return bottomGap() <= PULL_ARM_ZONE_PX;
+  }
+
+  function syncPullListener() {
+    const want = Boolean(pullTouch) || shouldArmPullMove();
+    if (want === pullMoveListening) return;
+    pullMoveListening = want;
+    if (want) {
+      window.addEventListener('touchmove', onPullTouchMove, { passive: false });
+    } else {
+      window.removeEventListener('touchmove', onPullTouchMove);
+    }
   }
 
   function armBottomIfIdle() {
@@ -656,39 +807,72 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
   function setReady(val) {
     ready = val;
     els.root?.classList.toggle('is-ready', val);
-    if (val) armBottomIfIdle();
+    if (val) {
+      previousScrollY = window.scrollY;
+      lastViewportWidth = window.innerWidth;
+      lastViewportHeight = Math.round(window.visualViewport?.height ?? window.innerHeight);
+      if (mode === 'vertical' && !guardActive() && window.scrollY > 0 && positionedY === null) {
+        updateVerticalPage();
+      }
+      wasAtBottom = mode === 'vertical' && atBottom();
+      lastBottomScrollY = wasAtBottom ? window.scrollY : null;
+      if (mode === 'vertical' && pages.length) updateEndVisibility();
+      armBottomIfIdle();
+      syncPullListener();
+      for (const wrap of verticalPages) {
+        if (!wrap.firstChild) visiblePages.observe(wrap);
+      }
+    } else {
+      syncPullListener();
+    }
   }
 
   function mountVerticalPosition(killBounce) {
     cancelInitialFrames();
+    // Lock the placeholder height for this layout. A toolbar resize otherwise
+    // multiplies the viewport delta by every unloaded page above the reader.
+    if (verticalPages.length) {
+      const height = getComputedStyle(verticalPages[0]).minHeight;
+      els.stage.style.setProperty('--rd-placeholder-height', height);
+    }
+    pageOffset = 0;
+    positionedY = null;
+    scrollGuardUntil = killBounce && currentPage === 0 ? Date.now() + PULL_NEXT_TOUCH_GUARD_MS : 0;
     setReady(false);
-    if (killBounce) {
+    if (currentPage > 0) {
+      jumpToPage(currentPage, false);
+    } else if (killBounce) {
+      // Flush any lingering compositor fling or rubber-band synchronously without blocking input.
       document.documentElement.style.overflow = 'hidden';
+      document.body.style.overflow = 'hidden';
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+      void document.documentElement.offsetHeight;
+      document.documentElement.style.overflow = '';
+      document.body.style.overflow = '';
+    } else {
       window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
     }
     initialRaf = requestAnimationFrame(() => {
       initialRaf = 0;
-      if (ctrl.signal.aborted || mode !== 'vertical') {
-        document.documentElement.style.overflow = '';
-        return;
-      }
-      if (killBounce) document.documentElement.style.overflow = '';
+      if (ctrl.signal.aborted || mode !== 'vertical') return;
       if (!userScrolled) {
         if (currentPage > 0) jumpToPage(currentPage, false);
-        else window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
-      }
-      initialRaf2 = requestAnimationFrame(() => {
-        initialRaf2 = 0;
-        if (ctrl.signal.aborted || mode !== 'vertical') return;
-        if (!userScrolled && currentPage === 0 && window.scrollY !== 0) {
+        else if (guardActive() && window.scrollY !== 0) {
           window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
         }
-        setReady(true);
-      });
+      }
+      setReady(true);
     });
   }
 
-  function paintPull(ratio, touchGesture) {
+  function paintPull(ratio, touchGesture, rawPx = 0) {
+    if (els.vertical) {
+      const lift = touchGesture && rawPx > 0
+        ? Math.min(PULL_VISUAL_MAX_PX, Math.round((rawPx * 0.35) / (1 + rawPx / 320)))
+        : 0;
+      els.vertical.classList.toggle('pulling', lift > 0);
+      els.vertical.style.transform = lift > 0 ? `translateY(${-lift}px)` : '';
+    }
     if (!els.pullHint) return;
     const clamped = Math.max(0, Math.min(1, ratio));
     els.pullHint.classList.toggle('active', touchGesture && clamped > 0);
@@ -710,23 +894,52 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
     wheelPull = 0;
     clearTimeout(wheelResetTimer);
     paintPull(0, false);
+    syncPullListener();
   }
 
-  const onPageHide = () => flushProgress(true);
+  const onPageHide = () => flushProgress();
   const onVisibility = () => {
-    if (document.visibilityState === 'hidden') flushProgress(true);
+    if (document.visibilityState === 'hidden') onPageHide();
+  };
+  function trackScrollIntent() {
+    if (!canScrollReader()) return;
+    scrollGuardUntil = 0;
+    userScrolled = true;
+    // A passive wheel callback can already see the destination of the first tick.
+    if (hudVisible) hudScrollStart ??= previousScrollY;
+  }
+  const onPointerDownGuard = () => {
+    scrollGuardUntil = 0;
+  };
+  const touchTargetEl = (e) => (e.target instanceof Element ? e.target : e.target?.parentElement);
+  const touchY = (t) => (Number.isFinite(t.screenY) && (t.screenY !== 0 || t.clientY === 0) ? t.screenY : t.clientY);
+  const onTouchIntent = (e) => {
+    if (e.touches.length === 1 && !touchTargetEl(e)?.closest('input,button,a')) {
+      scrollGuardUntil = 0;
+      trackScrollIntent();
+    }
   };
   const onWheel = (e) => {
     if (e.defaultPrevented) return;
-    if (ready) userScrolled = true;
+    scrollGuardUntil = 0;
+    if (!e.ctrlKey) trackScrollIntent();
     const now = Date.now();
     const gap = now - lastWheelAt;
     lastWheelAt = now;
-    if (!canPullNext() || e.ctrlKey || zoomedViewport()) return;
+    if (e.ctrlKey) return;
     if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
       if (wheelPull > 0) resetPull();
       return;
     }
+    flushVerticalPage();
+    if (e.deltaY > 0 && canSelectLast()) {
+      // A previous jump was clamped to the bottom. Consume this gesture on the last page.
+      jumpToPage(pages.length - 1, true);
+      bottomSince = now;
+      wheelArmed = false;
+      return;
+    }
+    if (!canPullNext()) return;
     if (e.deltaY <= 0 || !atBottom()) {
       if (wheelPull > 0) {
         wheelPull = 0;
@@ -766,19 +979,23 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
     }, PULL_NEXT_RESET_MS);
   };
   const onTouchStart = (e) => {
-    if (e.touches.length !== 1 || !canPullNext() || zoomedViewport()) {
+    scrollGuardUntil = 0;
+    if (e.touches.length !== 1) {
       if (pullTouch) resetPull();
       return;
     }
+    flushVerticalPage();
+    const selectLast = canSelectLast();
+    if (!selectLast && !canPullNext()) {
+      if (pullTouch) resetPull();
+      return;
+    }
+    const targetEl = touchTargetEl(e);
     if (
-      e.target instanceof Element &&
-      e.target.closest('button, a, input, select, header, footer, aside, [role="dialog"]')
+      targetEl &&
+      (targetEl.closest('input, select, header, footer, aside, [role="dialog"], .rd-zoom-tag') ||
+        (targetEl.closest('button, a') && !targetEl.closest('.rd-end-nav')))
     ) {
-      if (pullTouch) resetPull();
-      return;
-    }
-    const t = e.touches[0];
-    if (t.clientX < PULL_EDGE_GUARD_PX || t.clientX > window.innerWidth - PULL_EDGE_GUARD_PX) {
       if (pullTouch) resetPull();
       return;
     }
@@ -786,37 +1003,94 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
       if (pullTouch) resetPull();
       return;
     }
-    pullTouch = { startX: t.clientX, anchorY: t.clientY, px: 0 };
-  };
-  const onTouchMove = (e) => {
-    if (ready) userScrolled = true;
-    if (!pullTouch) return;
-    if (e.touches.length !== 1 || !canPullNext() || zoomedViewport() || !atBottom()) {
-      resetPull();
-      return;
-    }
     const t = e.touches[0];
-    if (t.clientY > pullTouch.anchorY) {
-      pullTouch.anchorY = t.clientY;
-    }
-    const px = Math.max(0, pullTouch.anchorY - t.clientY);
-    if (Math.abs(t.clientX - pullTouch.startX) > Math.max(36, px)) {
+    const y = touchY(t);
+    pullTouch = {
+      id: t.identifier,
+      startX: t.clientX,
+      startY: y,
+      anchorY: y,
+      px: 0,
+      atTrueBottom: bottomGap() <= PULL_TRUE_BOTTOM_PX,
+      locked: false,
+      prevented: false,
+      selectLast,
+    };
+    syncPullListener();
+  };
+  const onPullTouchMove = (e) => {
+    if (!pullTouch) return;
+    if (e.touches.length !== 1 || !(pullTouch.selectLast ? canSelectLast() : canPullNext())) {
       resetPull();
       return;
     }
-    pullTouch.px = px;
-    paintPull(pullTouch.px / PULL_NEXT_TOUCH_PX, true);
+    const t = Array.from(e.touches).find((p) => p.identifier === pullTouch.id) || e.touches[0];
+    const y = touchY(t);
+    const dx = Math.abs(t.clientX - pullTouch.startX);
+    const dyFromStart = pullTouch.startY - y;
+    // Never fight downward finger motion (scrolling back up into the chapter).
+    if (dyFromStart < -PULL_BACKTRACK_PX) {
+      resetPull();
+      return;
+    }
+    if (!pullTouch.atTrueBottom) {
+      if (bottomGap() > bottomSlop() + PULL_BACKTRACK_PX) {
+        resetPull();
+        return;
+      }
+      if (bottomGap() <= PULL_TRUE_BOTTOM_PX) {
+        pullTouch.atTrueBottom = true;
+        pullTouch.anchorY = y;
+        pullTouch.startY = y;
+        pullTouch.startX = t.clientX;
+      }
+      return;
+    }
+    if (y > pullTouch.anchorY) pullTouch.anchorY = y;
+    const px = Math.max(0, pullTouch.anchorY - y);
+    if (!pullTouch.locked) {
+      if (bottomGap() > PULL_TRUE_BOTTOM_PX + PULL_BACKTRACK_PX) {
+        resetPull();
+        return;
+      }
+      if (dx > Math.max(PULL_HORIZONTAL_SLOP_PX, px * PULL_HORIZONTAL_RATIO)) {
+        resetPull();
+        return;
+      }
+      if (px >= PULL_LOCK_PX && px >= dx * 1.1) {
+        pullTouch.locked = true;
+      }
+    }
+    if (pullTouch.locked) {
+      if (e.cancelable) {
+        e.preventDefault();
+        pullTouch.prevented = true;
+      }
+      if (px > 0 && dx > Math.max(PULL_HORIZONTAL_SLOP_PX * 1.6, px * PULL_HORIZONTAL_RATIO)) {
+        resetPull();
+        return;
+      }
+      pullTouch.px = px;
+      if (!pullTouch.selectLast) {
+        paintPull(pullTouch.px / PULL_NEXT_TOUCH_PX, true, pullTouch.prevented ? pullTouch.px : 0);
+      }
+    }
   };
   const onTouchEnd = (e) => {
     if (!pullTouch) return;
-    const reached =
-      e.type === 'touchend' &&
-      pullTouch.px >= PULL_NEXT_TOUCH_PX &&
-      atBottom() &&
-      canPullNext() &&
-      !zoomedViewport();
+    if (e.type === 'touchend' && e.touches.length > 0) {
+      resetPull();
+      return;
+    }
+    const { px, locked, selectLast } = pullTouch;
+    const reached = e.type === 'touchend' && px >= PULL_NEXT_TOUCH_PX && (locked || atBottom());
     pullTouch = null;
-    if (reached) {
+    syncPullListener();
+    if (locked) suppressClickUntil = Date.now() + PULL_CLICK_SUPPRESS_MS;
+    if (selectLast) {
+      paintPull(0, false);
+      if (reached && canSelectLast()) jumpToPage(pages.length - 1, true);
+    } else if (reached && canPullNext()) {
       paintPull(1, false);
       goChapter(data.next_chapter_id, { markCurrentRead: true, fromStart: true });
     } else {
@@ -824,14 +1098,29 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
     }
   };
   const onScroll = () => {
-    if (mode !== 'vertical' || !ready) return;
-    if (atBottom()) {
+    if (mode !== 'vertical') return;
+    if (guardActive()) {
+      if (window.scrollY !== 0) window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+      return;
+    }
+    if (!ready) return;
+    previousScrollY = window.scrollY;
+    if (hudScrollStart != null && Math.abs(window.scrollY - hudScrollStart) >= READER_HIDE_SCROLL_PX) {
+      toggleHud(false);
+    }
+    const bottom = atBottom();
+    wasAtBottom = bottom;
+    if (bottom) {
+      lastBottomScrollY = window.scrollY;
       const now = Date.now();
       if (!bottomSince) {
         bottomSince = now;
         wheelArmed = now - lastWheelAt >= PULL_NEXT_WHEEL_GAP_MS;
       }
     } else {
+      if (lastBottomScrollY !== null && window.scrollY < lastBottomScrollY - 8) {
+        lastBottomScrollY = null;
+      }
       bottomSince = 0;
       wheelArmed = false;
       if (wheelPull > 0) {
@@ -840,20 +1129,54 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
         paintPull(0, false);
       }
     }
+    syncPullListener();
     if (scrollRaf) return;
     scrollRaf = requestAnimationFrame(() => {
       scrollRaf = 0;
-      if (mode === 'vertical' && ready && !ctrl.signal.aborted) updateVerticalPage();
+      if (mode === 'vertical' && ready && !ctrl.signal.aborted) {
+        updateVerticalPage();
+        syncPullListener();
+      }
     });
+  };
+
+  const onResize = () => {
+    const nextWidth = window.innerWidth;
+    const nextHeight = Math.round(window.visualViewport?.height ?? window.innerHeight);
+    const widthChanged = Math.abs(nextWidth - lastViewportWidth) > 1;
+    const heightShrank = nextHeight < lastViewportHeight - 1;
+    lastViewportWidth = nextWidth;
+    lastViewportHeight = nextHeight;
+    if (!ready || !verticalPages.length || zoomedViewport() || pullTouch) {
+      syncPullListener();
+      return;
+    }
+    if (widthChanged || prefs.fit === 'height') {
+      const rect = verticalPages[currentPage].getBoundingClientRect();
+      const top = pageOffset * (pageOffset < 0 ? rect.height : window.innerHeight);
+      window.scrollBy({ top: rect.top - top, behavior: 'instant' });
+      positionedY = window.scrollY;
+    } else if (
+      heightShrank &&
+      positionedY === null &&
+      currentPage === pages.length - 1 &&
+      (wasAtBottom || (lastBottomScrollY !== null && window.scrollY >= lastBottomScrollY - 8))
+    ) {
+      // Keep the reader pinned at the chapter end when a mobile browser expands its bottom toolbar.
+      window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' });
+    }
+    onScroll();
   };
 
   window.addEventListener('pagehide', onPageHide);
   document.addEventListener('visibilitychange', onVisibility);
   window.addEventListener('scroll', onScroll, { passive: true });
-  window.addEventListener('resize', onScroll, { passive: true });
+  window.addEventListener('resize', onResize, { passive: true });
+  window.visualViewport?.addEventListener('resize', onResize, { passive: true });
+  window.addEventListener('pointerdown', onPointerDownGuard, { passive: true });
   window.addEventListener('wheel', onWheel, { passive: true });
   window.addEventListener('touchstart', onTouchStart, { passive: true });
-  window.addEventListener('touchmove', onTouchMove, { passive: true });
+  window.addEventListener('touchmove', onTouchIntent, { passive: true });
   window.addEventListener('touchend', onTouchEnd, { passive: true });
   window.addEventListener('touchcancel', onTouchEnd, { passive: true });
 
@@ -862,23 +1185,33 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
   return {
     onKey,
     cleanup() {
-      flushProgress(true);
+      flushProgress();
+      visiblePages.disconnect();
+      endButtons.disconnect();
+      pullTouch = null;
       setReady(false);
       clearTimeout(saveTimer);
       clearTimeout(clickTimer);
+      clearTimeout(noticeTimer);
       clearTimeout(wheelResetTimer);
       if (scrollRaf) {
         cancelAnimationFrame(scrollRaf);
         scrollRaf = 0;
       }
       cancelInitialFrames();
+      if (pullMoveListening) {
+        pullMoveListening = false;
+        window.removeEventListener('touchmove', onPullTouchMove);
+      }
       window.removeEventListener('pagehide', onPageHide);
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('scroll', onScroll);
-      window.removeEventListener('resize', onScroll);
+      window.removeEventListener('resize', onResize);
+      window.visualViewport?.removeEventListener('resize', onResize);
+      window.removeEventListener('pointerdown', onPointerDownGuard);
       window.removeEventListener('wheel', onWheel);
       window.removeEventListener('touchstart', onTouchStart);
-      window.removeEventListener('touchmove', onTouchMove);
+      window.removeEventListener('touchmove', onTouchIntent);
       window.removeEventListener('touchend', onTouchEnd);
       window.removeEventListener('touchcancel', onTouchEnd);
       ctrl.abort();
@@ -887,6 +1220,8 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
   };
 
   async function load() {
+    // Returning before the previous PUT completes can yield a stale page list.
+    const pending = pendingProgress.get(chapterId);
     const cached = takePrefetch(prefetchKey(mangaId, chapterId, askedWork));
     if (!cached?.data) {
       swap(
@@ -916,11 +1251,15 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
     }
     if (ctrl.signal.aborted) return;
     pages = data.pages || [];
+    if (!pages.length) hudVisible = true;
     const ch = data.chapter;
+    if (pending) {
+      ch.last_page_read = pending.page;
+      ch.is_read = pending.is_read;
+    }
     const savedPage =
       forceStart || ch.is_read ? 0 : Math.min(Math.max(0, ch.last_page_read || 0), Math.max(0, pages.length - 1));
     currentPage = savedPage;
-    initialTargetPage = savedPage;
     setReady(false);
     userScrolled = false;
     nextPrefetched = false;
@@ -928,20 +1267,19 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
     panX = 0;
     panY = 0;
     widePages.clear();
-    loadedPages.clear();
     const title = data.work?.title || data.manga.title;
     document.title = `${ch.name} · ${title} · ${W.brand}`;
     draw();
     if (pages.length) {
       if (mode === 'vertical') {
-        mountVerticalPosition(true);
+        mountVerticalPosition(Boolean(transition));
       } else {
         window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
         setReady(true);
       }
       preloadAround(currentPage);
       maybePrefetchNext();
-      saveProgressNow(false, false);
+      saveProgressNow(false);
     } else {
       window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
       setReady(true);
@@ -974,14 +1312,13 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
     if (!targetId || navigating) return;
     navigating = true;
     clearTimeout(wheelResetTimer);
-    if (markCurrentRead) {
+    if (markCurrentRead && lastPageSettled()) {
       clearTimeout(saveTimer);
-      saveProgressNow(true, false);
-      markPrefetchedChapterRead(data.chapter.id);
+      saveProgressNow(true);
     } else {
-      flushProgress(false);
+      flushProgress();
     }
-    pendingStartChapterId = fromStart ? targetId : null;
+    pendingChapter = { id: targetId, fromStart, hudVisible };
     navigate(LINKS.readChapter(data.manga.id, targetId, workId()));
   }
 
@@ -1040,36 +1377,66 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
     if (els.stage) els.stage.style.setProperty('--rd-bright', `${prefs.brightness}%`);
   }
 
-  function clampPan() {
-    const maxX = Math.max(120, window.innerWidth * 0.5);
-    const maxY = Math.max(160, window.innerHeight * 0.5);
-    panX = Math.max(-maxX, Math.min(maxX, panX));
-    panY = Math.max(-maxY, Math.min(maxY, panY));
+  // Measure painted pixels, excluding object-fit letterboxing. Normalise out any
+  // running zoom transition so the pan limits stay fixed throughout the drag.
+  function panBounds() {
+    const box = els.single.getBoundingClientRect();
+    const scale = (READER_GESTURES.zoom * els.single.clientWidth) / box.width;
+    const bounds = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity };
+    for (const img of els.single.querySelectorAll('.rd-img')) {
+      if (!img.naturalWidth || !img.naturalHeight) continue;
+      const r = img.getBoundingClientRect();
+      const ratio = img.naturalWidth / img.naturalHeight;
+      const x = (r.left + r.width / 2 - box.left - box.width / 2) * scale;
+      const y = (r.top + r.height / 2 - box.top - box.height / 2) * scale;
+      const w = (Math.min(r.width, r.height * ratio) * scale) / 2;
+      const h = (Math.min(r.height, r.width / ratio) * scale) / 2;
+      bounds.left = Math.min(bounds.left, x - w);
+      bounds.right = Math.max(bounds.right, x + w);
+      bounds.top = Math.min(bounds.top, y - h);
+      bounds.bottom = Math.max(bounds.bottom, y + h);
+    }
+    return Number.isFinite(bounds.left) ? bounds : null;
+  }
+
+  function clampPan(bounds) {
+    if (!bounds) return;
+    const clamp = (value, size, start, end) =>
+      end - start <= size
+        ? -(start + end) / 2
+        : Math.min(-size / 2 - start, Math.max(size / 2 - end, value));
+    panX = clamp(panX, els.single.clientWidth, bounds.left, bounds.right);
+    panY = clamp(panY, els.single.clientHeight, bounds.top, bounds.bottom);
+  }
+
+  function syncPagedViewport() {
+    if (mode === 'vertical' || !els.single) return;
+    // After a native pinch, one-finger panning belongs to the browser too.
+    els.single.style.touchAction = zoomedViewport() ? 'auto' : '';
+    if (zoomOn && !zoomedViewport()) {
+      clampPan(panBounds());
+      applyZoom();
+    }
   }
 
   function applyZoom() {
     if (!els.single) return;
     els.single.classList.toggle('zoomed', zoomOn);
-    els.single.style.transformOrigin = zoomOrigin;
-    els.single.style.transform = zoomOn ? `translate(${panX}px, ${panY}px) scale(2)` : '';
+    els.single.style.transform = zoomOn ? `translate(${panX}px, ${panY}px) scale(${READER_GESTURES.zoom})` : '';
     if (els.zoomTag) els.zoomTag.hidden = !zoomOn;
   }
 
   function setZoom(on, clientX, clientY) {
     if (mode === 'vertical' || !els.single) return;
     clearTimeout(clickTimer);
-    if (!on) {
-      zoomOn = false;
-      panX = 0;
-      panY = 0;
-    } else {
-      const r = els.single.getBoundingClientRect();
-      const px = Math.min(100, Math.max(0, ((clientX - r.left) / Math.max(1, r.width)) * 100));
-      const py = Math.min(100, Math.max(0, ((clientY - r.top) / Math.max(1, r.height)) * 100));
-      zoomOrigin = `${px.toFixed(1)}% ${py.toFixed(1)}%`;
-      panX = 0;
-      panY = 0;
-      zoomOn = true;
+    zoomOn = on;
+    panX = 0;
+    panY = 0;
+    if (on) {
+      const r = els.stage.getBoundingClientRect();
+      panX = (r.left + r.width / 2 - clientX) * (READER_GESTURES.zoom - 1);
+      panY = (r.top + r.height / 2 - clientY) * (READER_GESTURES.zoom - 1);
+      clampPan(panBounds());
     }
     applyZoom();
   }
@@ -1080,7 +1447,9 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
     const wid = workId();
 
     els.root = h(`div.reader.mode-${mode}.fit-${prefs.fit}.bg-${prefs.bg}${hudVisible ? '.hud-open' : ''}`);
+    seeking = false;
     els.pageNum = h('span.rd-page-num');
+    els.notice = h('div.rd-notice', { role: 'status' });
     els.pill = h('div.rd-pill', { 'aria-hidden': 'true' });
     els.zoomTag = h(
       'button.rd-zoom-tag',
@@ -1092,8 +1461,22 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
       min: '1',
       max: String(Math.max(1, pages.length)),
       value: String(currentPage + 1),
-      'aria-label': W.reader.pageProgress(currentPage + 1, pages.length),
+      'aria-label': W.reader.progress,
+      disabled: pages.length < 2,
+      dir: mode === 'rtl' || mode === 'spread' ? 'rtl' : 'ltr',
       oninput: (e) => {
+        seeking = true;
+        els.root.classList.add('seeking');
+        paintProgress(Number(e.target.value) - 1);
+      },
+      onpointercancel: cancelSeek,
+      onpointerup: finishSeek,
+      onlostpointercapture: finishSeek,
+      onblur: cancelSeek,
+      onchange: (e) => {
+        seeking = false;
+        els.root.classList.remove('seeking');
+        hudScrollStart = null;
         userScrolled = true;
         setZoom(false);
         const idx = Math.max(0, Math.min(pages.length - 1, Number(e.target.value) - 1));
@@ -1102,13 +1485,15 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
     });
 
     const libBtn = h(
-      `button.rd-btn${manga.in_library ? '.on' : ''}`,
+      `button.rd-btn.rd-library${manga.in_library ? '.on' : ''}`,
       {
         type: 'button',
         title: manga.in_library ? W.reader.inLibrary : W.reader.addLibrary,
         'aria-label': manga.in_library ? W.reader.inLibrary : W.reader.addLibrary,
+        'aria-pressed': String(manga.in_library),
         onclick: async () => {
           const next = !manga.in_library;
+          libBtn.disabled = true;
           try {
             await api.toggleLibrary(manga.id, next);
             if (ctrl.signal.aborted) return;
@@ -1116,8 +1501,12 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
             clearPrefetch();
             libBtn.classList.toggle('on', next);
             libBtn.title = next ? W.reader.inLibrary : W.reader.addLibrary;
+            libBtn.setAttribute('aria-label', libBtn.title);
+            libBtn.setAttribute('aria-pressed', String(next));
           } catch {
-            // Keep state on failure.
+            if (!ctrl.signal.aborted) notifyReader(W.reader.libraryFailed);
+          } finally {
+            libBtn.disabled = false;
           }
         },
       },
@@ -1126,7 +1515,7 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
 
     const topBar = h(
       'header.rd-top',
-      null,
+      { inert: !hudVisible },
       h(
         'a.rd-btn',
         { href: LINKS.read(manga.id, wid), 'data-link': '', title: W.reader.backChapters, 'aria-label': W.reader.backChapters },
@@ -1136,35 +1525,37 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
         'div.rd-titles',
         null,
         h('span.rd-manga', null, title),
-        h('span.rd-ch', null, chapter.name),
+        h('span.rd-meta', null, h('span.rd-ch', null, chapter.name), h('span.rd-source', null, manga.source_name)),
       ),
       libBtn,
       h(
-        'button.rd-btn',
+        'button.rd-btn.rd-contents',
         {
           type: 'button',
           title: W.reader.chapters,
+          'aria-haspopup': 'dialog',
           'aria-label': W.reader.chapters,
-          onclick: () => toggleDrawer(true),
+          onclick: () => showPanel(els.drawer),
         },
         icon('list'),
       ),
       h(
-        'button.rd-btn',
+        'button.rd-btn.rd-preferences',
         {
           type: 'button',
           title: W.reader.settings,
+          'aria-haspopup': 'dialog',
           'aria-label': W.reader.settings,
-          onclick: () => toggleSettings(!settingsOpen),
+          onclick: () => showPanel(els.settings),
         },
-        icon('settings'),
+        icon('adjust'),
       ),
     );
 
     const bottomBar = h(
       'footer.rd-bottom',
-      null,
-      h('div.rd-slider-row', null, els.slider, els.pageNum),
+      { inert: !hudVisible },
+      h('div.rd-slider-row', null, els.slider),
       h(
         'div.rd-nav-row',
         null,
@@ -1174,6 +1565,7 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
           icon('left'),
           W.reader.prevChapter,
         ),
+        els.pageNum,
         h(
           'button.rd-nav-btn',
           { type: 'button', disabled: !nextId, onclick: () => goChapter(nextId, { fromStart: true }) },
@@ -1188,7 +1580,11 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
       scrollRaf = 0;
     }
     cancelInitialFrames();
+    visiblePages.disconnect();
+    verticalPages = [];
+    endButtons.disconnect();
     els.stage = h('div.rd-stage');
+    els.vertical = null;
     els.pullHint = null;
     els.pullText = null;
     els.pullFill = null;
@@ -1208,64 +1604,81 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
 
     els.drawer = buildDrawer();
     els.settings = buildSettings();
-    els.backdrop = h('div.rd-backdrop', {
-      hidden: !drawerOpen && !settingsOpen,
-      onclick: () => {
-        toggleDrawer(false);
-        toggleSettings(false);
-      },
-    });
-
-    els.root.append(topBar, els.stage, bottomBar, els.pill, els.zoomTag, els.backdrop, els.drawer, els.settings);
+    els.backdrop = h('div.rd-backdrop', { onclick: () => showPanel(null, false) });
+    els.content = h('div.rd-content', null, topBar, els.stage, bottomBar, els.pill, els.zoomTag);
+    els.root.append(els.content, els.backdrop, els.drawer, els.settings, els.notice);
     els.root.classList.toggle('is-ready', ready);
     swap(root, els.root);
+    showPanel(settingsOpen ? els.settings : drawerOpen ? els.drawer : null);
     updateIndicator();
   }
 
-  function attachImage(wrap, url, idx, eager, attempt = 0) {
+  function notifyReader(message) {
+    clearTimeout(noticeTimer);
+    els.notice.textContent = message;
+    noticeTimer = setTimeout(() => { els.notice.textContent = ''; }, FLASH_MS);
+  }
+
+  function attachImage(wrap, url, idx, attempt = 0) {
+    const last = idx === pages.length - 1;
     wrap.classList.remove('loaded');
     const ph = h('span.rd-ph', { 'aria-hidden': 'true' }, String(idx + 1));
     const img = h('img.rd-img', {
       src: url,
       alt: `${idx + 1}`,
-      loading: eager ? 'eager' : 'lazy',
+      hidden: mode === 'vertical',
       decoding: 'async',
     });
     img.addEventListener('load', () => {
+      if (ctrl.signal.aborted || !wrap.isConnected) return;
+      // Reveal at a known layout boundary and compensate only the shift
+      // the browser didn't already absorb when a previous image grows.
+      const anchor = idx < currentPage && verticalPages[currentPage];
+      const before = anchor && anchor.getBoundingClientRect().top;
+      const pinned = positionedY === window.scrollY;
+      img.hidden = false;
       ph.remove();
       wrap.classList.add('loaded');
-      loadedPages.add(idx);
+      if (anchor) {
+        const shift = anchor.getBoundingClientRect().top - before;
+        if (shift) window.scrollBy({ top: shift, behavior: 'instant' });
+        if (pinned) positionedY = window.scrollY;
+      }
       if (img.naturalWidth > img.naturalHeight * 1.05 && !widePages.has(idx)) {
         widePages.add(idx);
-        if (mode === 'spread' && wrap.isConnected) paintPagedView();
-      } else if (mode === 'spread' && idx === pages.length - 1 && reachedEnd()) {
-        scheduleSave(false);
+        if (mode === 'spread') {
+          paintPagedView();
+          return;
+        }
       }
-      if (mode === 'vertical' && initialTargetPage > 0 && !userScrolled && idx < initialTargetPage) {
-        jumpToPage(initialTargetPage, false);
+      if (mode === 'vertical' && last) {
+        updateEndVisibility();
+        if (ready && userScrolled && atBottom()) updateVerticalPage();
+        wasAtBottom = atBottom();
+        armBottomIfIdle();
+        syncPullListener();
       }
-      if (mode === 'vertical' && idx === pages.length - 1) armBottomIfIdle();
+      if ((last || mode === 'spread') && reachedEnd()) scheduleSave(false);
     });
     img.addEventListener('error', () => {
-      if (attempt < 1 && !ctrl.signal.aborted) {
-        setTimeout(() => {
-          if (!ctrl.signal.aborted && wrap.isConnected) {
-            const bust = `${url}${url.includes('?') ? '&' : '?'}r=${Date.now()}`;
-            attachImage(wrap, bust, idx, true, attempt + 1);
-          }
-        }, 650);
+      if (ctrl.signal.aborted || !wrap.isConnected) return;
+      const reload = () => {
+        if (ctrl.signal.aborted || !wrap.isConnected) return;
+        const retryUrl = new URL(url, document.baseURI);
+        retryUrl.searchParams.set('r', Date.now());
+        attachImage(wrap, retryUrl.href, idx, attempt + 1);
+      };
+      if (attempt < 1) {
+        setTimeout(reload, 650);
         return;
       }
-      wrap.classList.add('loaded');
-      if (mode === 'vertical' && idx === pages.length - 1) armBottomIfIdle();
       const retry = h(
         'button.btn.rd-retry',
         {
           type: 'button',
           onclick: (e) => {
             e.stopPropagation();
-            const bust = `${url}${url.includes('?') ? '&' : '?'}r=${Date.now()}`;
-            attachImage(wrap, bust, idx, true, 1);
+            reload();
           },
         },
         `${W.reader.pageFailed} · ${W.reader.retryPage}`,
@@ -1275,13 +1688,22 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
     fill(wrap, ph, img);
   }
 
-  function pageNode(url, idx, eager) {
+  function pageNode(idx) {
     const wrap = h('div.rd-page', { 'data-page': idx });
-    attachImage(wrap, url, idx, eager);
+    attachImage(wrap, pages[idx], idx);
     return wrap;
   }
 
+  function loadVerticalPage(idx) {
+    const wrap = verticalPages[idx];
+    if (!wrap || wrap.firstChild) return;
+    visiblePages.unobserve(wrap);
+    attachImage(wrap, pages[idx], idx);
+  }
+
   function buildVerticalStage(prevId, nextId) {
+    verticalPages = pages.map((_, idx) => h('div.rd-page', { 'data-page': idx }));
+    preloadAround(currentPage);
     const nextName = nextChapterName();
     els.pullHint = nextId
       ? h(
@@ -1295,15 +1717,15 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
       'div.rd-vertical',
       {
         onclick: (e) => {
-          if (e.target.closest('button, a')) return;
+          if (Date.now() < suppressClickUntil || e.target.closest('button, a')) return;
           toggleHud();
         },
       },
-      pages.map((url, idx) => pageNode(url, idx, idx <= currentPage + 2)),
+      verticalPages,
       h(
         'div.rd-end-nav',
         null,
-        h('p.rd-end-label', null, W.reader.chapterDone),
+        (els.endLabel = h('p.rd-end-label', null, W.reader.chapterDone)),
         h(
           'div.rd-end-btns',
           null,
@@ -1321,104 +1743,122 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
         els.pullHint,
       ),
     );
+    for (const button of list.querySelectorAll('.rd-end-btns .btn')) {
+      button.tabIndex = -1;
+      endButtons.observe(button);
+    }
+    list.addEventListener(
+      'click',
+      (e) => {
+        if (Date.now() < suppressClickUntil) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      },
+      true,
+    );
+    els.vertical = list;
     els.stage.append(list);
   }
 
   function buildPagedStage() {
-    const isRtl = () => mode === 'rtl' || mode === 'spread';
-    els.single = h('div.rd-single', {
-      ondblclick: (e) => {
-        if (e.target.closest('button, a')) return;
-        e.preventDefault();
-        clearTimeout(clickTimer);
-        setZoom(!zoomOn, e.clientX, e.clientY);
-      },
-      onclick: (e) => {
-        if (e.target.closest('button, a') || zoomedViewport() || zoomOn) return;
-        const rect = els.single.getBoundingClientRect();
-        const x = (e.clientX - rect.left) / Math.max(1, rect.width);
-        clearTimeout(clickTimer);
-        clickTimer = setTimeout(() => {
-          clickTimer = null;
-          if (zoomOn) return;
-          if (x < 0.3) stepPaged(isRtl() ? 1 : -1);
-          else if (x > 0.7) stepPaged(isRtl() ? -1 : 1);
-          else toggleHud();
-        }, CLICK_DELAY_MS);
-      },
+    const { doubleTapMs, doubleTapRadius, tapSlop, swipeMin, swipeRatio, edgeFraction } = READER_GESTURES;
+    const rtl = mode === 'rtl' || mode === 'spread';
+    let pointer = null;
+    let lastTap = null;
+
+    function turn(delta) {
+      const before = currentPage;
+      stepPaged(delta);
+      if (currentPage !== before) toggleHud(false);
+    }
+
+    function cancelPointer() {
+      pointer = null;
+      single.classList.remove('dragging');
+    }
+
+    // A single pointer stream avoids a second page turn from the compatibility
+    // click sent after touchend. A pinch always belongs to the browser.
+    const single = h('div.rd-single', {
+      ondragstart: (e) => e.preventDefault(),
       onpointerdown: (e) => {
-        if (!zoomOn || e.pointerType === 'touch' || e.button !== 0) return;
-        drag = { x: e.clientX, y: e.clientY, ox: panX, oy: panY };
-        els.single.classList.add('dragging');
-        els.single.setPointerCapture?.(e.pointerId);
+        clearTimeout(clickTimer);
+        const prev = lastTap;
+        lastTap = null;
+        if (!e.isPrimary || e.button !== 0 || zoomedViewport() || e.target.closest('button, a')) {
+          cancelPointer();
+          return;
+        }
+        const x = e.clientX;
+        const y = e.clientY;
+        pointer = {
+          id: e.pointerId,
+          x,
+          y,
+          ox: panX,
+          oy: panY,
+          start: e.timeStamp,
+          moved: false,
+          bounds: zoomOn ? panBounds() : null,
+          double: prev && prev.type === e.pointerType && prev.page === currentPage &&
+            e.timeStamp - prev.time <= doubleTapMs && Math.hypot(x - prev.x, y - prev.y) < doubleTapRadius,
+        };
+        single.setPointerCapture(e.pointerId);
       },
       onpointermove: (e) => {
-        if (!drag || !zoomOn) return;
-        panX = drag.ox + (e.clientX - drag.x);
-        panY = drag.oy + (e.clientY - drag.y);
-        clampPan();
+        if (pointer?.id !== e.pointerId) return;
+        const dx = e.clientX - pointer.x;
+        const dy = e.clientY - pointer.y;
+        if (Math.hypot(dx, dy) >= tapSlop) pointer.moved = true;
+        if (!zoomOn) return;
+        single.classList.add('dragging');
+        panX = pointer.ox + dx;
+        panY = pointer.oy + dy;
+        clampPan(pointer.bounds);
         applyZoom();
       },
-      onpointerup: () => {
-        if (!drag) return;
-        drag = null;
-        els.single.classList.remove('dragging');
-      },
-      onpointercancel: () => {
-        if (!drag) return;
-        drag = null;
-        els.single.classList.remove('dragging');
-      },
-      ontouchstart: (e) => {
-        if (e.touches.length !== 1 || zoomedViewport()) {
-          touchStart = null;
-          return;
-        }
-        touchStart = { x: e.touches[0].clientX, y: e.touches[0].clientY, ox: panX, oy: panY };
-      },
-      ontouchmove: (e) => {
-        if (!zoomOn || !touchStart || e.touches.length !== 1) return;
-        e.preventDefault();
-        panX = touchStart.ox + (e.touches[0].clientX - touchStart.x);
-        panY = touchStart.oy + (e.touches[0].clientY - touchStart.y);
-        clampPan();
-        applyZoom();
-      },
-      ontouchcancel: () => {
-        touchStart = null;
-      },
-      ontouchend: (e) => {
-        if (!touchStart || e.touches.length > 0 || e.changedTouches.length !== 1 || zoomedViewport()) {
-          touchStart = null;
-          return;
-        }
-        const tx = e.changedTouches[0].clientX;
-        const ty = e.changedTouches[0].clientY;
-        const dx = tx - touchStart.x;
-        const dy = ty - touchStart.y;
-        touchStart = null;
-        if (Math.abs(dx) < 18 && Math.abs(dy) < 18) {
-          const now = Date.now();
-          if (now - lastTap.t < 280 && Math.hypot(tx - lastTap.x, ty - lastTap.y) < 32) {
-            lastTap = { t: 0, x: 0, y: 0 };
-            e.preventDefault();
-            clearTimeout(clickTimer);
-            setZoom(!zoomOn, tx, ty);
-            return;
+      onpointercancel: cancelPointer,
+      onlostpointercapture: cancelPointer,
+      onpointerup: (e) => {
+        if (pointer?.id !== e.pointerId) return;
+        const gesture = pointer;
+        cancelPointer();
+        if (zoomedViewport()) return;
+        const dx = e.clientX - gesture.x;
+        const dy = e.clientY - gesture.y;
+        if (gesture.moved || Math.hypot(dx, dy) >= tapSlop) {
+          if (!zoomOn && e.pointerType === 'touch' && Math.abs(dx) > Math.max(swipeMin, Math.abs(dy) * swipeRatio)) {
+            turn((rtl ? dx > 0 : dx < 0) ? 1 : -1);
           }
-          lastTap = { t: now, x: tx, y: ty };
           return;
         }
-        if (zoomOn) return;
-        if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.4) {
-          clearTimeout(clickTimer);
-          const forward = isRtl() ? dx > 0 : dx < 0;
-          stepPaged(forward ? 1 : -1);
+        if (e.timeStamp - gesture.start > doubleTapMs) return;
+        if (gesture.double) {
+          setZoom(!zoomOn, e.clientX, e.clientY);
+          return;
         }
+        lastTap = { x: e.clientX, y: e.clientY, type: e.pointerType, time: e.timeStamp, page: currentPage };
+        // Keep tap zones fixed on the screen as the zoomed page moves.
+        const box = els.stage.getBoundingClientRect();
+        const fraction = (e.clientX - box.left) / box.width;
+        const left = fraction < edgeFraction;
+        const right = fraction > 1 - edgeFraction;
+        clickTimer = setTimeout(() => {
+          const samePage = lastTap?.page === currentPage;
+          lastTap = null;
+          clickTimer = null;
+          if (!samePage || !single.isConnected || zoomedViewport() || drawerOpen || settingsOpen) return;
+          if (!left && !right) toggleHud();
+          else if (!zoomOn) turn((rtl ? left : right) ? 1 : -1);
+        }, doubleTapMs);
       },
     });
+    els.single = single;
     paintPagedView();
-    els.stage.append(els.single);
+    els.stage.append(single);
+    syncPagedViewport();
+    (window.visualViewport || window).addEventListener('resize', syncPagedViewport, { signal: ctrl.signal });
   }
 
   function paintPagedView() {
@@ -1432,11 +1872,11 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
       const pair = spreads[sIdx] || [currentPage];
       const ordered = pair.length === 2 ? [pair[1], pair[0]] : pair;
       els.single.classList.toggle('is-spread', ordered.length === 2);
-      fill(els.single, ordered.map((idx) => pageNode(pages[idx], idx, true)));
+      fill(els.single, ordered.map(pageNode));
       preloadAround(pair.at(-1));
     } else {
       els.single.classList.remove('is-spread');
-      fill(els.single, pageNode(pages[currentPage], currentPage, true));
+      fill(els.single, pageNode(currentPage));
       preloadAround(currentPage);
     }
     maybePrefetchNext();
@@ -1445,15 +1885,24 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
 
   function updateVerticalPage() {
     if (mode !== 'vertical' || !els.stage || !pages.length) return;
-    const nodes = els.stage.querySelectorAll('.rd-page');
-    if (!nodes.length) return;
+    // Several short pages can share the same scroll position after a seek or resume.
+    if (positionedY !== null) {
+      // Late images can shrink the document and clamp the same jump a second time.
+      if (atBottom() && window.scrollY < positionedY) positionedY = window.scrollY;
+      if (positionedY === window.scrollY) return;
+    }
+    positionedY = null;
+    if (!verticalPages.length) return;
     let picked = currentPage;
     if (window.scrollY <= 2) {
       picked = 0;
+    } else if (atBottom()) {
+      // A short final panel may never reach the usual reading line.
+      picked = pages.length - 1;
     } else {
       const pivot = window.innerHeight * 0.3;
       let bestDist = Infinity;
-      for (const node of nodes) {
+      for (const node of verticalPages) {
         const r = node.getBoundingClientRect();
         if (r.height <= 0) continue;
         const idx = Number(node.dataset.page);
@@ -1469,6 +1918,9 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
         }
       }
     }
+    const rect = verticalPages[picked].getBoundingClientRect();
+    // Preserve the fraction already read, or the position of a visible page top.
+    pageOffset = rect.top / (rect.top < 0 && rect.height ? rect.height : window.innerHeight);
     if (picked !== currentPage) {
       currentPage = picked;
       updateIndicator();
@@ -1481,12 +1933,17 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
   function jumpToPage(idx, saveNow) {
     currentPage = Math.max(0, Math.min(pages.length - 1, idx));
     if (mode === 'vertical') {
+      pageOffset = 0;
       if (currentPage === 0) {
         window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
       } else {
         const target = els.stage?.querySelector(`.rd-page[data-page="${currentPage}"]`);
         target?.scrollIntoView({ behavior: 'auto', block: 'start' });
       }
+      positionedY = window.scrollY;
+      wasAtBottom = atBottom();
+      lastBottomScrollY = wasAtBottom ? window.scrollY : null;
+      syncPullListener();
     } else {
       paintPagedView();
     }
@@ -1533,6 +1990,14 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
   }
 
   function preloadAround(idx) {
+    if (mode === 'vertical') {
+      loadVerticalPage(idx);
+      for (let offset = 1; offset <= PRELOAD_AHEAD; offset += 1) {
+        loadVerticalPage(idx + offset);
+        loadVerticalPage(idx - offset);
+      }
+      return;
+    }
     for (let offset = -1; offset <= PRELOAD_AHEAD; offset += 1) {
       const k = idx + offset;
       const url = pages[k];
@@ -1544,100 +2009,143 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
   }
 
   function updateIndicator() {
-    let label = '0 / 0';
-    if (pages.length) {
-      if (mode === 'spread') {
-        const { spreads, sIdx } = spreadForPage(currentPage);
-        const pair = spreads[sIdx] || [currentPage];
-        label =
-          pair.length === 2
-            ? W.reader.spreadProgress(pair[0] + 1, pair[1] + 1, pages.length)
-            : W.reader.pageProgress(pair[0] + 1, pages.length);
-      } else {
-        label = W.reader.pageProgress(currentPage + 1, pages.length);
-      }
+    if (!seeking) paintProgress(currentPage);
+    if (mode === 'vertical' && pages.length) updateEndVisibility();
+  }
+
+  function updateEndVisibility() {
+    const visibility = currentPage === pages.length - 1 && lastPageSettled() ? '' : 'hidden';
+    els.endLabel.style.visibility = visibility;
+    if (els.pullHint) els.pullHint.style.visibility = visibility;
+  }
+
+  function cancelSeek() {
+    if (!seeking) return;
+    seeking = false;
+    els.root.classList.remove('seeking');
+    updateIndicator();
+  }
+
+  // Range inputs skip "change" when the thumb returns to its original position.
+  function finishSeek(e) {
+    const slider = e.currentTarget;
+    requestAnimationFrame(() => {
+      if (slider.isConnected && !slider.matches(':active')) cancelSeek();
+    });
+  }
+
+  function paintProgress(idx) {
+    let label = W.reader.pageProgress(pages.length ? idx + 1 : 0, pages.length);
+    if (mode === 'spread' && pages.length) {
+      const { spreads, sIdx } = spreadForPage(idx);
+      const pair = spreads[sIdx];
+      if (pair.length === 2) label = W.reader.spreadProgress(pair[0] + 1, pair[1] + 1, pages.length);
     }
-    if (els.pageNum) els.pageNum.textContent = label;
-    if (els.pill) els.pill.textContent = label;
-    if (els.slider) els.slider.value = String(currentPage + 1);
+    els.pageNum.textContent = label;
+    els.pill.textContent = label;
+    if (!seeking) els.slider.value = String(idx + 1);
+    els.slider.setAttribute('aria-valuetext', label);
+    paintTrack(els.slider);
+  }
+
+  function paintTrack(input) {
+    const length = input.max - input.min;
+    const percent = length ? (input.value - input.min) * 100 / length : 0;
+    input.style.setProperty('--fill', `${percent}%`);
   }
 
   function toggleHud(force) {
     hudVisible = typeof force === 'boolean' ? force : !hudVisible;
+    hudScrollStart = null;
     els.root?.classList.toggle('hud-open', hudVisible);
-    if (!hudVisible) {
-      toggleDrawer(false);
-      toggleSettings(false);
+    // CSS animates the bars off screen. Release range/button focus immediately.
+    for (const bar of els.root.querySelectorAll('.rd-top, .rd-bottom')) bar.inert = !hudVisible;
+    if (!hudVisible && (settingsOpen || drawerOpen)) showPanel(null);
+  }
+
+  function showPanel(panel, restoreFocus = true) {
+    if (!els.root) return;
+    clearTimeout(clickTimer);
+    hudScrollStart = null;
+    const wasOpen = drawerOpen || settingsOpen;
+    const trigger = drawerOpen ? '.rd-contents' : '.rd-preferences';
+    drawerOpen = panel === els.drawer;
+    settingsOpen = panel === els.settings;
+    els.root.classList.toggle('panel-open', Boolean(panel));
+    els.content.inert = Boolean(panel);
+    els.backdrop.hidden = !panel;
+    for (const el of [els.drawer, els.settings]) {
+      el.inert = panel !== el;
+      el.classList.toggle('open', panel === el);
+    }
+    if (panel) {
+      resetPull();
+      panel.focus({ preventScroll: true });
+      const current = panel.querySelector('.rd-ch-item.current:not([hidden])');
+      if (current) centerChapter(current);
+    } else {
+      syncPullListener();
+      if (wasOpen && hudVisible && restoreFocus) {
+        els.content.querySelector(trigger).focus({ preventScroll: true });
+      }
     }
   }
 
-  function toggleDrawer(open) {
-    drawerOpen = open;
-    if (open) settingsOpen = false;
-    els.drawer?.classList.toggle('open', drawerOpen);
-    els.settings?.classList.toggle('open', settingsOpen);
-    if (els.backdrop) els.backdrop.hidden = !drawerOpen && !settingsOpen;
-    if (open) {
-      els.drawer?.querySelector('.rd-ch-item.current')?.scrollIntoView({ block: 'center' });
-    }
-  }
-
-  function toggleSettings(open) {
-    settingsOpen = open;
-    if (open) drawerOpen = false;
-    els.settings?.classList.toggle('open', settingsOpen);
-    els.drawer?.classList.toggle('open', drawerOpen);
-    if (els.backdrop) els.backdrop.hidden = !drawerOpen && !settingsOpen;
-  }
-
-  function buildDrawer() {
-    const ordered = prefs.desc ? [...data.chapters].reverse() : data.chapters;
+  function panelHead(title, count) {
     return h(
-      `aside.rd-drawer${drawerOpen ? '.open' : ''}`,
-      { 'aria-label': W.reader.chapters },
+      'div.rd-drawer-head',
+      null,
+      h('h2', null, title, count == null ? null : h('span.n', null, count)),
       h(
-        'div.rd-drawer-head',
-        null,
-        h('h2', null, W.reader.chapters, h('span.n', null, data.chapters.length)),
-        h(
-          'button.icon-btn',
-          { type: 'button', 'aria-label': W.close, onclick: () => toggleDrawer(false) },
-          icon('close'),
-        ),
-      ),
-      h(
-        'ul.rd-ch-list',
-        null,
-        ordered.map((ch) =>
-          h(
-            `li.rd-ch-item${ch.id === data.chapter.id ? '.current' : ''}${ch.is_read ? '.read' : ''}`,
-            null,
-            h(
-              'button',
-              {
-                type: 'button',
-                onclick: () => {
-                  toggleDrawer(false);
-                  if (ch.id !== data.chapter.id) goChapter(ch.id);
-                },
-              },
-              h('span.rd-ch-name', null, ch.name || `#${ch.source_order}`),
-              ch.is_read ? h('span.ch-tag.done', null, W.reader.readTag) : null,
-            ),
-          ),
-        ),
+        'button.rd-btn.rd-close',
+        { type: 'button', 'aria-label': W.close, onclick: () => showPanel(null) },
+        icon('close'),
       ),
     );
   }
 
+  function buildDrawer() {
+    const ordered = prefs.desc ? [...data.chapters].reverse() : data.chapters;
+    const list = h('ul.rd-ch-list', null, ordered.map((ch) => {
+      const current = ch.id === data.chapter.id;
+      return h(
+        `li.rd-ch-item${current ? '.current' : ''}${ch.is_read ? '.read' : ''}`,
+        null,
+        h(
+          'button',
+          {
+            type: 'button',
+            'aria-current': current ? 'page' : null,
+            onclick: () => {
+              showPanel(null);
+              if (!current) goChapter(ch.id);
+            },
+          },
+          h('span.rd-ch-name', null, ch.name || `#${ch.source_order}`),
+          ch.is_bookmarked ? icon('star') : null,
+          current ? h('span.rd-tag', null, W.reader.currentChapter)
+            : ch.is_read ? h('span.rd-tag', null, W.reader.readTag) : null,
+        ),
+      );
+    }));
+    return h(
+      'aside.rd-drawer',
+      { role: 'dialog', tabindex: '-1', 'aria-modal': 'true', 'aria-label': W.reader.chapters },
+      panelHead(W.reader.chapters, ordered.length),
+      chapterFilter(ordered, list, { query: '', bookmarks: false }, data.chapter.id, () => showPanel(null)),
+    );
+  }
+
   function buildSettings() {
-    const modeRow = (value, label) =>
+    const modeRow = (value) =>
       h(
         `button.rd-opt${mode === value ? '.on' : ''}`,
         {
           type: 'button',
+          'aria-pressed': String(mode === value),
           onclick: () => {
             if (mode === value) return;
+            setZoom(false);
             mode = value;
             setModeFor(prefs, data.manga.id, value);
             if (mode === 'vertical') {
@@ -1651,52 +2159,42 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
             }
           },
         },
-        label,
+        icon(value),
+        h('span', null, W.reader.modes[value]),
       );
 
-    const fitButtons = [];
-    const fitRow = (value, label) => {
-      const btn = h(
-        `button.rd-opt${prefs.fit === value ? '.on' : ''}`,
+    function appearanceOptions(key, values, labels) {
+      return h('div.rd-opts', null, values.map((value) => h(
+        `button.rd-opt${prefs[key] === value ? '.on' : ''}`,
         {
           type: 'button',
-          'data-fit': value,
-          onclick: () => {
-            if (prefs.fit === value) return;
-            els.root?.classList.remove(`fit-${prefs.fit}`);
-            prefs.fit = value;
-            els.root?.classList.add(`fit-${prefs.fit}`);
-            for (const b of fitButtons) b.classList.toggle('on', b.dataset.fit === value);
+          [`data-${key}`]: value,
+          'aria-pressed': String(prefs[key] === value),
+          onclick: ({ currentTarget }) => {
+            if (prefs[key] === value) return;
+            if (key === 'fit') setZoom(false);
+            const anchor = key === 'fit'
+              ? els.stage.querySelector(`.rd-vertical .rd-page[data-page="${currentPage}"]`)
+              : null;
+            const before = anchor?.getBoundingClientRect();
+            els.root.classList.replace(`${key}-${prefs[key]}`, `${key}-${value}`);
+            prefs[key] = value;
+            if (before?.height) {
+              const after = anchor.getBoundingClientRect();
+              const shift = after.top - before.top * after.height / before.height;
+              window.scrollBy({ top: shift, behavior: 'instant' });
+            }
+            for (const button of currentTarget.parentElement.children) {
+              button.classList.toggle('on', button === currentTarget);
+              button.setAttribute('aria-pressed', String(button === currentTarget));
+            }
             savePrefs(prefs);
           },
         },
-        label,
-      );
-      fitButtons.push(btn);
-      return btn;
-    };
-
-    const bgButtons = [];
-    const bgRow = (value, label) => {
-      const btn = h(
-        `button.rd-opt${prefs.bg === value ? '.on' : ''}`,
-        {
-          type: 'button',
-          'data-bg': value,
-          onclick: () => {
-            if (prefs.bg === value) return;
-            els.root?.classList.remove(`bg-${prefs.bg}`);
-            prefs.bg = value;
-            els.root?.classList.add(`bg-${prefs.bg}`);
-            for (const b of bgButtons) b.classList.toggle('on', b.dataset.bg === value);
-            savePrefs(prefs);
-          },
-        },
-        label,
-      );
-      bgButtons.push(btn);
-      return btn;
-    };
+        key === 'bg' ? h('span.rd-swatch', { 'aria-hidden': 'true' }) : null,
+        labels[value],
+      )));
+    }
 
     const brightVal = h('span.rd-bright-val', null, `${prefs.brightness}%`);
     const brightSlider = h('input.rd-slider', {
@@ -1708,11 +2206,14 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
       'aria-label': W.reader.brightLabel,
       oninput: (e) => {
         prefs.brightness = Number(e.target.value);
+        paintTrack(e.target);
         brightVal.textContent = `${prefs.brightness}%`;
         applyStageBrightness();
         savePrefs(prefs);
       },
     });
+
+    paintTrack(brightSlider);
 
     const coverRow =
       mode === 'spread'
@@ -1758,14 +2259,15 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
                       if (ctrl.signal.aborted) return;
                       const matched = matchChapterByNumber(target.chapters, data.chapter);
                       clearPrefetch();
-                      toggleSettings(false);
-                      flushProgress(false);
+                      showPanel(null);
+                      flushProgress();
                       if (matched) navigate(LINKS.readChapter(s.manga_id, matched.id, workId()));
                       else navigate(LINKS.read(s.manga_id, workId()));
                     } catch {
                       if (!ctrl.signal.aborted) {
                         for (const b of altButtons) b.disabled = false;
                         btn.textContent = s.source_name;
+                        notifyReader(W.reader.switchFailed);
                       }
                     }
                   },
@@ -1780,45 +2282,27 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
       : null;
 
     return h(
-      `div.rd-sheet${settingsOpen ? '.open' : ''}`,
-      { role: 'dialog', 'aria-label': W.reader.settings },
+      'div.rd-sheet',
+      { role: 'dialog', tabindex: '-1', 'aria-modal': 'true', 'aria-label': W.reader.settings },
+      panelHead(W.reader.settings),
       h(
         'div.rd-sheet-group',
         null,
         h('span.rd-sheet-label', null, W.reader.modeLabel),
-        h(
-          'div.rd-opts.cols-4',
-          null,
-          modeRow('vertical', W.reader.modes.vertical),
-          modeRow('rtl', W.reader.modes.rtl),
-          modeRow('ltr', W.reader.modes.ltr),
-          modeRow('spread', W.reader.modes.spread),
-        ),
+        h('div.rd-opts.cols-4', null, MODES.map(modeRow)),
         coverRow,
       ),
       h(
         'div.rd-sheet-group',
         null,
         h('span.rd-sheet-label', null, W.reader.fitLabel),
-        h(
-          'div.rd-opts',
-          null,
-          fitRow('width', W.reader.fits.width),
-          fitRow('height', W.reader.fits.height),
-          fitRow('compact', W.reader.fits.compact),
-        ),
+        appearanceOptions('fit', FITS, W.reader.fits),
       ),
       h(
         'div.rd-sheet-group',
         null,
         h('span.rd-sheet-label', null, W.reader.bgLabel),
-        h(
-          'div.rd-opts',
-          null,
-          bgRow('black', W.reader.bgs.black),
-          bgRow('gray', W.reader.bgs.gray),
-          bgRow('light', W.reader.bgs.light),
-        ),
+        appearanceOptions('bg', BGS, W.reader.bgs),
       ),
       h(
         'div.rd-sheet-group',
@@ -1832,15 +2316,8 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
 
   function reachedEnd() {
     if (!pages.length) return false;
-    if (mode === 'spread') {
-      const { spreads, sIdx } = spreadForPage(currentPage);
-      if (sIdx < spreads.length - 1) return false;
-      const pair = spreads[sIdx] || [];
-      return pair.length === 1 || loadedPages.has(pages.length - 1);
-    }
-    if (currentPage < pages.length - 1) return false;
-    if (mode !== 'vertical' || pages.length === 1) return true;
-    return userScrolled;
+    if (mode !== 'spread' && currentPage < pages.length - 1) return false;
+    return (mode !== 'vertical' || pages.length === 1 || userScrolled) && lastPageSettled();
   }
 
   function progressBody(forceRead) {
@@ -1859,60 +2336,64 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
     };
   }
 
-  function saveProgressNow(forceRead, keepalive) {
-    if (!data?.chapter) return;
+  function saveProgressNow(forceRead) {
+    if (!data?.chapter || !pages.length) return;
     const chId = data.chapter.id;
     const body = progressBody(forceRead);
     const key = `${chId}:${body.page}:${body.is_read ? 1 : 0}`;
     if (key === lastSavedKey) return;
     lastSavedKey = key;
-    if (body.is_read) data.chapter.is_read = true;
-    if (keepalive) {
-      api.saveProgress(chId, body, { keepalive: true }).catch(() => {
-        if (data?.chapter?.id === chId) lastSavedKey = '';
-      });
-      return;
+    if (body.is_read) {
+      data.chapter.is_read = true;
+      markPrefetchedChapterRead(chId);
     }
-    enqueueProgress(() =>
-      api.saveProgress(chId, body).catch(() => {
-        if (data?.chapter?.id === chId) lastSavedKey = '';
-      }),
-    );
+    pendingProgress.set(chId, body);
+    enqueueProgress(async () => {
+      try {
+        // SPA navigation and pagehide share the queue, even on a slow connection.
+        await api.saveProgress(chId, body, { keepalive: true });
+      } catch {
+        if (lastSavedKey === key) lastSavedKey = '';
+      } finally {
+        if (pendingProgress.get(chId) === body) pendingProgress.delete(chId);
+      }
+    });
   }
 
   function scheduleSave(forceRead) {
     clearTimeout(saveTimer);
     if (forceRead || reachedEnd()) {
-      saveProgressNow(forceRead, false);
+      saveProgressNow(forceRead);
       return;
     }
-    saveTimer = setTimeout(() => saveProgressNow(false, false), PROGRESS_SAVE_MS);
+    saveTimer = setTimeout(() => saveProgressNow(false), PROGRESS_SAVE_MS);
   }
 
-  function flushProgress(keepalive) {
+  function flushProgress() {
     clearTimeout(saveTimer);
-    saveProgressNow(false, keepalive);
+    saveProgressNow(false);
   }
 
   function onKey(e) {
     if (!data || e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.key === 'Escape') {
-      if (zoomOn) {
+      if (drawerOpen || settingsOpen) {
+        showPanel(null);
+      } else if (zoomOn) {
         setZoom(false);
-      } else if (drawerOpen || settingsOpen) {
-        toggleDrawer(false);
-        toggleSettings(false);
       } else {
         toggleHud();
       }
       return;
     }
-    if (e.key === 'c' || e.key === 'C') {
+    if (e.key === 'c' || e.key === 'C' || (drawerOpen && e.key === '/')) {
       e.preventDefault();
-      toggleDrawer(!drawerOpen);
+      if (e.key !== '/') showPanel(drawerOpen ? null : els.drawer);
+      if (drawerOpen) els.drawer.querySelector('input').focus({ preventScroll: true });
       return;
     }
-    if (drawerOpen || settingsOpen) return;
+    if (drawerOpen || settingsOpen || e.target === els.slider || seeking) return;
+    if (e.key === ' ' && e.target.closest?.('button, a')) return;
     if (e.key === '[') {
       e.preventDefault();
       goChapter(data.prev_chapter_id);
@@ -1923,7 +2404,15 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
       goChapter(data.next_chapter_id, { fromStart: true });
       return;
     }
-    if (mode !== 'vertical') {
+    if (mode === 'vertical') {
+      if (!pages.length || !canScrollReader()) return;
+      const forward = ['ArrowDown', 'PageDown', 'End'].includes(e.key) || (e.key === ' ' && !e.shiftKey);
+      if (!forward && !['ArrowUp', 'PageUp', 'Home', ' '].includes(e.key)) return;
+      // Let the browser scroll normally, including key repeat and Shift+Space.
+      trackScrollIntent();
+      if (forward && canSelectLast()) jumpToPage(pages.length - 1, true);
+      else if (forward && reachedEnd()) scheduleSave(false);
+    } else {
       const rtl = mode === 'rtl' || mode === 'spread';
       if (e.key === ' ') {
         e.preventDefault();

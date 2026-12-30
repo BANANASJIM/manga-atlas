@@ -29,7 +29,7 @@ export const TAG_SOURCES = ['jawiki', 'yurimiru'];
 export const TAG_GROUPS = ['genre', 'audience', 'format', 'origin', DEFAULT_TAG_GROUP, ...TAG_SOURCES];
 export const FACET_SKIP_GROUPS = ['region', 'status'];
 
-export const SORTS = ['rank', 'heat', 'score', 'date', 'fav'];
+export const SORTS = ['rank', 'heat', 'score', 'date', 'updated', 'fav', 'random'];
 export const TEXT_SORT = 'rel';
 export const DEFAULT_SORT = 'rank';
 export const LIST_SEP = ',';
@@ -39,6 +39,7 @@ export const WRITE_HEADERS = { 'X-Atlas': '1' };
 
 export const API = {
   search: '/api/search',
+  rankings: '/api/rankings',
   suggest: '/api/suggest',
   status: '/api/status',
   checkMany: '/api/check',
@@ -70,17 +71,35 @@ export const API = {
 export const NEW_TAB = { target: '_blank', rel: 'noopener' }; // attributes of a link out of the app
 
 export const READER_PREFS_KEY = 'manga-atlas.reader';
+export const READER_GESTURES = {
+  zoom: 2,
+  doubleTapMs: 300,
+  doubleTapRadius: 32,
+  tapSlop: 18,
+  swipeMin: 48,
+  swipeRatio: 1.4,
+  edgeFraction: 0.3,
+};
 export const PROGRESS_SAVE_MS = 700;
+export const READER_HIDE_SCROLL_PX = 24;
 export const PRELOAD_AHEAD = 3;
-export const PULL_NEXT_TOUCH_PX = 84;
+export const PULL_NEXT_TOUCH_PX = 72;
 export const PULL_NEXT_WHEEL_PX = 260;
 export const PULL_NEXT_WHEEL_GRACE_MS = 320;
 export const PULL_NEXT_WHEEL_GAP_MS = 160;
 export const PULL_NEXT_WHEEL_STEP_MAX = 120;
 export const PULL_NEXT_WHEEL_ABSORB_MAX_MS = 700;
 export const PULL_NEXT_RESET_MS = 900;
-export const PULL_BOTTOM_SLOP_PX = 28;
-export const PULL_EDGE_GUARD_PX = 24;
+export const PULL_BOTTOM_SLOP_PX = 48;
+export const PULL_TRUE_BOTTOM_PX = 4;
+export const PULL_ARM_ZONE_PX = 240;
+export const PULL_LOCK_PX = 10;
+export const PULL_BACKTRACK_PX = 6;
+export const PULL_HORIZONTAL_SLOP_PX = 48;
+export const PULL_HORIZONTAL_RATIO = 1.25;
+export const PULL_VISUAL_MAX_PX = 44;
+export const PULL_NEXT_TOUCH_GUARD_MS = 350;
+export const PULL_CLICK_SUPPRESS_MS = 400;
 export const UPDATES_POLL_MS = 2000;
 export const FAVORITE_STATUSES = ['reading', 'plan', 'done', 'hold'];
 

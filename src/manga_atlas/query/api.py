@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 
+from anyio import from_thread
 from fastapi import APIRouter, HTTPException, Request
 from fastapi import Query as Param
 from fastapi.responses import FileResponse, JSONResponse
@@ -11,8 +12,10 @@ from fastapi.responses import FileResponse, JSONResponse
 from manga_atlas.config import Settings
 from manga_atlas.query.cover import Covers
 from manga_atlas.query.db import CatalogMissing, Handle, open_catalog
+from manga_atlas.query.rankings import RankingQueryError, rankings
 from manga_atlas.query.search import SORTS, Query, parse_years, search
 from manga_atlas.query.suggest import suggest
+from manga_atlas.query.uploads import latest_updates, mapped_manga
 from manga_atlas.query.work import work
 
 router = APIRouter()
@@ -49,6 +52,7 @@ def api_search(
     read: str = "",
     fav: str = "",
     sort: str = "rel",
+    seed: int | None = Param(None, ge=1, le=2147483647),
     offset: int = Param(0, ge=0),
     limit: int | None = Param(None, ge=1),
 ) -> JSONResponse:
@@ -78,10 +82,25 @@ def api_search(
         readable=read == "1",
         favorite=fav == "1",
         sort=sort,
+        seed=seed,
         offset=offset,
         limit=min(limit or settings.search_limit, settings.search_max_limit),
     )
-    return JSONResponse(search(_catalog(settings), settings, query))
+    h = _catalog(settings)
+    updates = None
+    if sort == "updated":
+        # Keep SQLite on this worker and use the app's async client on its own event loop.
+        updates = from_thread.run(latest_updates, request, mapped_manga(h, settings))
+    return JSONResponse(search(h, settings, query, updates=updates))
+
+
+@router.get("/api/rankings")
+def api_rankings(request: Request, board: str = "", genre: str = "") -> JSONResponse:
+    settings = _settings(request)
+    try:
+        return JSONResponse(rankings(_catalog(settings), settings, board, genre))
+    except RankingQueryError as e:
+        raise HTTPException(status_code=422, detail=str(e)) from None
 
 
 @router.get("/api/suggest")

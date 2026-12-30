@@ -1,4 +1,4 @@
-"""Command line: build / serve / warm."""
+"""Command line: build / serve / warm / refresh-rankings."""
 
 from __future__ import annotations
 
@@ -16,9 +16,22 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("serve", help="serve the web UI")
     warm = sub.add_parser("warm", help="pre-check popular works through the running app")
     warm.add_argument("--top", type=int, default=200)
+    refresh = sub.add_parser(
+        "refresh-rankings",
+        help="refresh annual, community, indie, weekly and X rankings",
+    )
+    refresh.add_argument(
+        "--only",
+        choices=("x", "oricon", "comic-days", "community", "annual", "indie"),
+        help="refresh just one source",
+    )
     args = parser.parse_args(argv)
     settings = load()
 
+    if args.cmd == "refresh-rankings":
+        from manga_atlas.query.ranking_refresh import refresh_rankings
+
+        return refresh_rankings(settings, args.only)
     if args.cmd == "serve":
         import uvicorn
 

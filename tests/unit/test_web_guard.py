@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -78,3 +79,22 @@ def test_same_origin_and_same_site_pass(client: TestClient) -> None:
     for site in ("same-origin", "same-site", "none"):
         meta = fetch_meta(site, "no-cors", "image")
         assert client.get("/cover/1", headers=meta).status_code == 404  # not built, not refused
+
+
+def test_spa_versions_static_assets_with_no_cache(client: TestClient) -> None:
+    page = client.get("/")
+    assert page.status_code == 200
+    assert page.headers.get("cache-control") == "no-cache"
+
+    css = re.search(r'href="(/static/v/[0-9a-f]+/app\.css)"', page.text)
+    js = re.search(r'src="(/static/v/[0-9a-f]+/js/main\.js)"', page.text)
+    assert css and js
+    r_css = client.get(css.group(1))
+    r_js = client.get(js.group(1))
+    assert r_css.status_code == 200 and r_css.headers.get("cache-control") == "no-cache"
+    assert r_js.status_code == 200 and r_js.headers.get("cache-control") == "no-cache"
+    ver = js.group(1).split("/")[3]
+    r_reader = client.get(f"/static/v/{ver}/js/reader.js")
+    assert r_reader.status_code == 200 and r_reader.headers.get("cache-control") == "no-cache"
+    assert client.get(f"/static/v/{ver}/../app.py").status_code == 404
+    assert client.get("/static/js/reader.js").headers.get("cache-control") == "no-cache"

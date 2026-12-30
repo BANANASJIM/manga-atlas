@@ -1,0 +1,133 @@
+[
+  {
+    "id": "comic-days-weekly",
+    "title": "Comic DAYS · 青年漫周榜",
+    "group": "ranking",
+    "source": "讲谈社 コミックDAYS",
+    "source_url": "https://comic-days.com/ranking",
+    "updated": "2026-12-30",
+    "description": "讲谈社旗下青年漫官方平台（Morning / Afternoon / Young Magazine 等）近 7 日综合热度前 20 名。",
+    "entries": [
+      {
+        "id": 352137,
+        "title": "定額制夫のこづかい万歳 月額2万千円の金欠ライフ",
+        "position": 1,
+        "source_url": "https://comic-days.com/episode/10834108156696368846"
+      },
+      {
+        "id": null,
+        "title": "呑んでゴメン",
+        "position": 2,
+        "source_url": "https://comic-days.com/episode/2551460909889125903"
+      },
+      {
+        "id": null,
+        "title": "ワンナイト",
+        "position": 3,
+        "source_url": "https://comic-days.com/episode/12207421984597499655"
+      },
+      {
+        "id": 331451,
+        "title": "出禁のモグラ",
+        "position": 4,
+        "source_url": "https://comic-days.com/episode/3269632237310691419"
+      },
+      {
+        "id": 448480,
+        "title": "二階堂地獄ゴルフ",
+        "position": 5,
+        "source_url": "https://comic-days.com/episode/14079602755095668566"
+      },
+      {
+        "id": null,
+        "title": "A Heart of Lead",
+        "position": 6,
+        "source_url": "https://comic-days.com/episode/12207421984543403973"
+      },
+      {
+        "id": 248607,
+        "title": "1日外出録ハンチョウ",
+        "position": 7,
+        "source_url": "https://comic-days.com/episode/13932016480029400346"
+      },
+      {
+        "id": 607519,
+        "title": "夜鷹ふたたび",
+        "position": 8,
+        "source_url": "https://comic-days.com/episode/2551460909802718199"
+      },
+      {
+        "id": 462533,
+        "title": "ねずみの初恋",
+        "position": 9,
+        "source_url": "https://comic-days.com/episode/14079602755391639783"
+      },
+      {
+        "id": null,
+        "title": "ふとんはふっとばない",
+        "position": 10,
+        "source_url": "https://comic-days.com/episode/12207421984539680941"
+      },
+      {
+        "id": 230591,
+        "title": "天国大魔境",
+        "position": 11,
+        "source_url": "https://comic-days.com/episode/10834108156632160616"
+      },
+      {
+        "id": 266428,
+        "title": "あらくれお嬢様はもんもんしている",
+        "position": 12,
+        "source_url": "https://comic-days.com/episode/10834108156636827831"
+      },
+      {
+        "id": 272611,
+        "title": "スキップとローファー",
+        "position": 13,
+        "source_url": "https://comic-days.com/episode/10834108156642600786"
+      },
+      {
+        "id": 715185,
+        "title": "コズミック・ミミミ",
+        "position": 14,
+        "source_url": "https://comic-days.com/episode/12207421984544045824"
+      },
+      {
+        "id": 443111,
+        "title": "君と宇宙を歩くために",
+        "position": 15,
+        "source_url": "https://comic-days.com/episode/4856001361225662498"
+      },
+      {
+        "id": 130998,
+        "title": "転生したらスライムだった件",
+        "position": 16,
+        "source_url": "https://comic-days.com/episode/10834108156644708045"
+      },
+      {
+        "id": 217833,
+        "title": "ブルーピリオド",
+        "position": 17,
+        "source_url": "https://comic-days.com/episode/13932016480029559862"
+      },
+      {
+        "id": 426875,
+        "title": "8月31日のロングサマー",
+        "position": 18,
+        "source_url": "https://comic-days.com/episode/4856001361087002801"
+      },
+      {
+        "id": 525652,
+        "title": "妹は知っている",
+        "position": 19,
+        "source_url": "https://comic-days.com/episode/2550912964914064790"
+      },
+      {
+        "id": 245920,
+        "title": "アンダーニンジャ",
+        "position": 20,
+        "source_url": "https://comic-days.com/episode/10834108156643900255"
+      }
+    ]
+  }
+]

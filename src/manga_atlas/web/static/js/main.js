@@ -4,6 +4,7 @@ import * as api from './api.js';
 import { renderBrowse } from './browse.js';
 import { renderFavorites } from './favorites.js';
 import { renderHistory } from './history.js';
+import { renderRankings } from './rankings.js';
 import { renderReaderChapter, renderReaderIndex } from './reader.js';
 import { goBrowse, navigate, startRouter } from './router.js';
 import { initSearchBox } from './search-box.js';
@@ -30,6 +31,7 @@ function render(loc, hstate, opts) {
   if (rc) page = renderReaderChapter(shell.app, Number(rc[1]), Number(rc[2]), loc);
   else if (rm) page = renderReaderIndex(shell.app, Number(rm[1]), loc);
   else if (wm) page = renderWork(shell.app, Number(wm[1]), hstate);
+  else if (path === '/rankings' || path === '/rankings/') page = renderRankings(shell.app, loc, hstate);
   else if (path === '/updates' || path === '/updates/') page = renderUpdates(shell.app);
   else if (path === '/favorites' || path === '/favorites/') page = renderFavorites(shell.app);
   else if (path === '/history' || path === '/history/') page = renderHistory(shell.app);

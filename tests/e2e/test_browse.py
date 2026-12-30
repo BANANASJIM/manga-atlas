@@ -597,3 +597,26 @@ def test_check_page_updates_badges(page: Page, fake: Fake) -> None:
     expect(page.locator('a.card[data-id="107"] .badge.yes')).to_be_visible()
     expect(button).to_have_text("检查本页")
     assert fake.batches == [unknown]
+
+
+def test_random_sort_reroll_and_lucky_draw(page: Page, fake: Fake) -> None:
+    page.set_viewport_size({"width": 320, "height": 568})
+    page.goto("/?region=日本")
+    expect(page.locator(".grid a.card").first).to_be_visible()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.locator('[data-sort="random"]').click()
+    page.wait_for_url(re.compile(r"sort=random&seed=\d+"))
+    first_seed = query(page.url)["seed"]
+    expect(page.locator('[data-sort="random"]')).to_have_attribute("aria-pressed", "true")
+    expect(page.locator("button.reroll")).to_be_visible()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.locator("button.reroll").click()
+    page.wait_for_url(lambda u: "sort=random" in u and query(u).get("seed") != first_seed)
+    page.locator("button.lucky").click()
+    page.wait_for_url(re.compile(r"/work/\d+$"))
+    first_work = page.url
+    expect(page.get_by_role("link", name="返回结果")).to_be_visible()
+    page.get_by_role("button", name="再来一本").click()
+    page.wait_for_url(lambda u: u != first_work and "/work/" in u)
+    page.get_by_role("link", name="返回结果").click()
+    page.wait_for_url(has_query(region="日本", sort="random"))

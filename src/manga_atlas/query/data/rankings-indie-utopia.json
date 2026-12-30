@@ -1,0 +1,433 @@
+[
+  {
+    "id": "indie-utopia",
+    "title": "漫画ユートピア · 每月新卷精选",
+    "group": "indie",
+    "source": "漫画ユートピア",
+    "source_url": "https://manga-utopia.com/topics/december-2026-notable-releases",
+    "updated": "2026-11-15",
+    "description": "个人运营的漫画新刊站近几月选出的重点新卷。条目日期为日本发售日。",
+    "entries": [
+      {
+        "id": 3510,
+        "title": "ONE PIECE",
+        "position": 0,
+        "note": "2026-12-04 · 第 116 卷",
+        "source_url": "https://manga-utopia.com/topics/december-2026-notable-releases"
+      },
+      {
+        "id": 55911,
+        "title": "ワンパンマン",
+        "position": 0,
+        "note": "2026-12-04 · 第 38 卷",
+        "source_url": "https://manga-utopia.com/topics/december-2026-notable-releases"
+      },
+      {
+        "id": 368650,
+        "title": "あかね噺",
+        "position": 0,
+        "note": "2026-12-04 · 第 25 卷",
+        "source_url": "https://manga-utopia.com/topics/december-2026-notable-releases"
+      },
+      {
+        "id": 332037,
+        "title": "アオのハコ",
+        "position": 0,
+        "note": "2026-12-04 · 第 28 卷",
+        "source_url": "https://manga-utopia.com/topics/december-2026-notable-releases"
+      },
+      {
+        "id": 384745,
+        "title": "ルリドラゴン",
+        "position": 0,
+        "note": "2026-12-04 · 第 6 卷",
+        "source_url": "https://manga-utopia.com/topics/december-2026-notable-releases"
+      },
+      {
+        "id": 229644,
+        "title": "であいもん",
+        "position": 0,
+        "note": "2026-12-03 · 第 22 卷",
+        "source_url": "https://manga-utopia.com/topics/december-2026-notable-releases"
+      },
+      {
+        "id": 462533,
+        "title": "ねずみの初恋",
+        "position": 0,
+        "note": "2026-12-04 · 第 12 卷",
+        "source_url": "https://manga-utopia.com/topics/december-2026-notable-releases"
+      },
+      {
+        "id": 26879,
+        "title": "弱虫ペダル",
+        "position": 0,
+        "note": "2026-12-08 · 第 103 卷",
+        "source_url": "https://manga-utopia.com/topics/december-2026-notable-releases"
+      },
+      {
+        "id": 361053,
+        "title": "ババンババンバンバンパイア",
+        "position": 0,
+        "note": "2026-12-08 · 第 15 卷",
+        "source_url": "https://manga-utopia.com/topics/december-2026-notable-releases"
+      },
+      {
+        "id": 238756,
+        "title": "薬屋のひとりごと 猫猫の後宮謎解き手帳",
+        "position": 0,
+        "note": "2026-12-09 · 第 23 卷",
+        "source_url": "https://manga-utopia.com/topics/december-2026-notable-releases"
+      },
+      {
+        "id": 546474,
+        "title": "薬屋のひとりごと外伝 小蘭回想録",
+        "position": 0,
+        "note": "2026-12-09 · 第 2 卷",
+        "source_url": "https://manga-utopia.com/topics/december-2026-notable-releases"
+      },
+      {
+        "id": 305324,
+        "title": "怪獣自衛隊",
+        "position": 0,
+        "note": "2026-12-09 · 第 25 卷",
+        "source_url": "https://manga-utopia.com/topics/december-2026-notable-releases"
+      },
+      {
+        "id": 278150,
+        "title": "数字であそぼ。",
+        "position": 0,
+        "note": "2026-12-10 · 第 17 卷",
+        "source_url": "https://manga-utopia.com/topics/december-2026-notable-releases"
+      },
+      {
+        "id": 274367,
+        "title": "大ダーク",
+        "position": 0,
+        "note": "2026-12-11 · 第 10 卷",
+        "source_url": "https://manga-utopia.com/topics/december-2026-notable-releases"
+      },
+      {
+        "id": 531643,
+        "title": "ミハルの戦場",
+        "position": 0,
+        "note": "2026-12-11 · 第 5 卷",
+        "source_url": "https://manga-utopia.com/topics/december-2026-notable-releases"
+      },
+      {
+        "id": 272351,
+        "title": "ケンガンオメガ",
+        "position": 0,
+        "note": "2026-12-11 · 第 35 卷",
+        "source_url": "https://manga-utopia.com/topics/december-2026-notable-releases"
+      },
+      {
+        "id": 369847,
+        "title": "ウスズミの果て",
+        "position": 0,
+        "note": "2026-12-15 · 第 6 卷",
+        "source_url": "https://manga-utopia.com/topics/december-2026-notable-releases"
+      },
+      {
+        "id": 354383,
+        "title": "作りたい女と食べたい女",
+        "position": 0,
+        "note": "2026-12-15 · 第 7 卷",
+        "source_url": "https://manga-utopia.com/topics/december-2026-notable-releases"
+      },
+      {
+        "id": 253233,
+        "title": "酒と恋には酔って然るべき",
+        "position": 0,
+        "note": "2026-12-16 · 第 14 卷",
+        "source_url": "https://manga-utopia.com/topics/december-2026-notable-releases"
+      },
+      {
+        "id": 347031,
+        "title": "ジョジョの奇妙な冒険 Part9『The JOJOLands』",
+        "position": 0,
+        "note": "2026-12-17 · 第 10 卷",
+        "source_url": "https://manga-utopia.com/topics/december-2026-notable-releases"
+      },
+      {
+        "id": 281418,
+        "title": "MAO",
+        "position": 0,
+        "note": "2026-12-17 · 第 32 卷",
+        "source_url": "https://manga-utopia.com/topics/december-2026-notable-releases"
+      },
+      {
+        "id": 323196,
+        "title": "ウマ娘 シンデレラグレイ",
+        "position": 0,
+        "note": "2026-12-17 · 第 24 卷",
+        "source_url": "https://manga-utopia.com/topics/december-2026-notable-releases"
+      },
+      {
+        "id": 432458,
+        "title": "バグエゴ",
+        "position": 0,
+        "note": "2026-12-17 · 第 5 卷",
+        "source_url": "https://manga-utopia.com/topics/december-2026-notable-releases"
+      },
+      {
+        "id": 379637,
+        "title": "魔術師クノンは見えている",
+        "position": 0,
+        "note": "2026-12-22 · 第 9 卷",
+        "source_url": "https://manga-utopia.com/topics/december-2026-notable-releases"
+      },
+      {
+        "id": 293133,
+        "title": "ざつ旅-That's Journey-",
+        "position": 0,
+        "note": "2026-12-24 · 第 16 卷",
+        "source_url": "https://manga-utopia.com/topics/december-2026-notable-releases"
+      },
+      {
+        "id": 436747,
+        "title": "ぼっち・ざ・ろっく！外伝 廣井きくりの深酒日記",
+        "position": 0,
+        "note": "2026-12-24 · 第 8 卷",
+        "source_url": "https://manga-utopia.com/topics/december-2026-notable-releases"
+      },
+      {
+        "id": 134064,
+        "title": "妖怪学校の先生はじめました！",
+        "position": 0,
+        "note": "2026-12-25 · 第 22 卷",
+        "source_url": "https://manga-utopia.com/topics/december-2026-notable-releases"
+      },
+      {
+        "id": 333285,
+        "title": "ひらやすみ",
+        "position": 0,
+        "note": "2026-12-28 · 第 11 卷",
+        "source_url": "https://manga-utopia.com/topics/december-2026-notable-releases"
+      },
+      {
+        "id": 317258,
+        "title": "九条の大罪",
+        "position": 0,
+        "note": "2026-12-28 · 第 18 卷",
+        "source_url": "https://manga-utopia.com/topics/december-2026-notable-releases"
+      },
+      {
+        "id": 301306,
+        "title": "宙に参る",
+        "position": 0,
+        "note": "2026-12-28 · 第 6 卷",
+        "source_url": "https://manga-utopia.com/topics/december-2026-notable-releases"
+      },
+      {
+        "id": 279379,
+        "title": "SPY×FAMILY",
+        "position": 0,
+        "note": "2026-11-04 · 第 18 卷",
+        "source_url": "https://manga-utopia.com/topics/november-2026-notable-releases"
+      },
+      {
+        "id": 319012,
+        "title": "SAKAMOTO DAYS",
+        "position": 0,
+        "note": "2026-11-04 · 第 29 卷",
+        "source_url": "https://manga-utopia.com/topics/november-2026-notable-releases"
+      },
+      {
+        "id": 332250,
+        "title": "ダンダダン",
+        "position": 0,
+        "note": "2026-11-04 · 第 26 卷",
+        "source_url": "https://manga-utopia.com/topics/november-2026-notable-releases"
+      },
+      {
+        "id": 378032,
+        "title": "ラーメン赤猫",
+        "position": 0,
+        "note": "2026-11-04 · 第 16 卷",
+        "source_url": "https://manga-utopia.com/topics/november-2026-notable-releases"
+      },
+      {
+        "id": 427475,
+        "title": "鵺の陰陽師",
+        "position": 0,
+        "note": "2026-11-04 · 第 17 卷",
+        "source_url": "https://manga-utopia.com/topics/november-2026-notable-releases"
+      },
+      {
+        "id": 66373,
+        "title": "×××HOLiC・戻",
+        "position": 0,
+        "note": "2026-11-06 · 第 6 卷",
+        "source_url": "https://manga-utopia.com/topics/november-2026-notable-releases"
+      },
+      {
+        "id": 533951,
+        "title": "ザ・ファブル The third secret",
+        "position": 0,
+        "note": "2026-11-06 · 第 6 卷",
+        "source_url": "https://manga-utopia.com/topics/november-2026-notable-releases"
+      },
+      {
+        "id": 298455,
+        "title": "パリピ孔明",
+        "position": 0,
+        "note": "2026-11-06 · 第 27 卷",
+        "source_url": "https://manga-utopia.com/topics/november-2026-notable-releases"
+      },
+      {
+        "id": 240256,
+        "title": "僕の心のヤバイやつ",
+        "position": 0,
+        "note": "2026-11-06 · 第 14 卷",
+        "source_url": "https://manga-utopia.com/topics/november-2026-notable-releases"
+      },
+      {
+        "id": 385667,
+        "title": "おひとりさまホテル",
+        "position": 0,
+        "note": "2026-11-09 · 第 10 卷",
+        "source_url": "https://manga-utopia.com/topics/november-2026-notable-releases"
+      },
+      {
+        "id": 314005,
+        "title": "悪役令嬢転生おじさん",
+        "position": 0,
+        "note": "2026-11-09 · 第 11 卷",
+        "source_url": "https://manga-utopia.com/topics/november-2026-notable-releases"
+      },
+      {
+        "id": 32491,
+        "title": "私がモテないのはどう考えてもお前らが悪い!",
+        "position": 0,
+        "note": "2026-11-12 · 第 29 卷",
+        "source_url": "https://manga-utopia.com/topics/november-2026-notable-releases"
+      },
+      {
+        "id": 237342,
+        "title": "裏世界ピクニック",
+        "position": 0,
+        "note": "2026-11-12 · 第 17 卷",
+        "source_url": "https://manga-utopia.com/topics/november-2026-notable-releases"
+      },
+      {
+        "id": 356902,
+        "title": "黄泉のツガイ",
+        "position": 0,
+        "note": "2026-11-12 · 第 14 卷",
+        "source_url": "https://manga-utopia.com/topics/november-2026-notable-releases"
+      },
+      {
+        "id": 266498,
+        "title": "ブルーロック",
+        "position": 0,
+        "note": "2026-11-17 · 第 41 卷",
+        "source_url": "https://manga-utopia.com/topics/november-2026-notable-releases"
+      },
+      {
+        "id": 217598,
+        "title": "彼女、お借りします",
+        "position": 0,
+        "note": "2026-11-17 · 第 48 卷",
+        "source_url": "https://manga-utopia.com/topics/november-2026-notable-releases"
+      },
+      {
+        "id": 322968,
+        "title": "戦隊大失格",
+        "position": 0,
+        "note": "2026-11-17 · 第 23 卷",
+        "source_url": "https://manga-utopia.com/topics/november-2026-notable-releases"
+      },
+      {
+        "id": 326285,
+        "title": "黙示録の四騎士",
+        "position": 0,
+        "note": "2026-11-17 · 第 29 卷",
+        "source_url": "https://manga-utopia.com/topics/november-2026-notable-releases"
+      },
+      {
+        "id": 42435,
+        "title": "キングダム",
+        "position": 0,
+        "note": "2026-11-18 · 第 81 卷",
+        "source_url": "https://manga-utopia.com/topics/november-2026-notable-releases"
+      },
+      {
+        "id": 419653,
+        "title": "ダイヤモンドの功罪",
+        "position": 0,
+        "note": "2026-11-18 · 第 11 卷",
+        "source_url": "https://manga-utopia.com/topics/november-2026-notable-releases"
+      },
+      {
+        "id": 185396,
+        "title": "ラジエーションハウス",
+        "position": 0,
+        "note": "2026-11-18 · 第 21 卷",
+        "source_url": "https://manga-utopia.com/topics/november-2026-notable-releases"
+      },
+      {
+        "id": 219864,
+        "title": "青のオーケストラ",
+        "position": 0,
+        "note": "2026-11-18 · 第 16 卷",
+        "source_url": "https://manga-utopia.com/topics/november-2026-notable-releases"
+      },
+      {
+        "id": 55176,
+        "title": "GIANT KILLING",
+        "position": 0,
+        "note": "2026-11-20 · 第 71 卷",
+        "source_url": "https://manga-utopia.com/topics/november-2026-notable-releases"
+      },
+      {
+        "id": 359101,
+        "title": "ちいかわ なんか小さくてかわいいやつ",
+        "position": 0,
+        "note": "2026-11-20 · 第 9 卷",
+        "source_url": "https://manga-utopia.com/topics/november-2026-notable-releases"
+      },
+      {
+        "id": 390771,
+        "title": "春の嵐とモンスター",
+        "position": 0,
+        "note": "2026-11-20 · 第 12 卷",
+        "source_url": "https://manga-utopia.com/topics/november-2026-notable-releases"
+      },
+      {
+        "id": 230858,
+        "title": "終末のワルキューレ",
+        "position": 0,
+        "note": "2026-11-20 · 第 29 卷",
+        "source_url": "https://manga-utopia.com/topics/november-2026-notable-releases"
+      },
+      {
+        "id": 8449,
+        "title": "聖☆おにいさん",
+        "position": 0,
+        "note": "2026-11-20 · 第 23 卷",
+        "source_url": "https://manga-utopia.com/topics/november-2026-notable-releases"
+      },
+      {
+        "id": 183672,
+        "title": "ゴブリンスレイヤー",
+        "position": 0,
+        "note": "2026-11-25 · 第 18 卷",
+        "source_url": "https://manga-utopia.com/topics/november-2026-notable-releases"
+      },
+      {
+        "id": 138475,
+        "title": "地縛少年花子くん",
+        "position": 0,
+        "note": "2026-11-27 · 第 26 卷",
+        "source_url": "https://manga-utopia.com/topics/november-2026-notable-releases"
+      },
+      {
+        "id": 256784,
+        "title": "お別れホスピタル",
+        "position": 0,
+        "note": "2026-11-30 · 第 17 卷",
+        "source_url": "https://manga-utopia.com/topics/november-2026-notable-releases"
+      }
+    ]
+  }
+]

@@ -1,0 +1,90 @@
+[
+  {
+    "id": "indie-realsound",
+    "title": "Real Sound Book · 编辑年度精选",
+    "group": "indie",
+    "source": "Real Sound Book",
+    "source_url": "https://realsound.jp/book/2026/12/post-2627510.html",
+    "updated": "2026-12-29",
+    "description": "取 Real Sound Book 漫画编辑与书评人历年年度 BEST5 推荐，偏向冷门佳作与作者新作。",
+    "entries": [
+      {
+        "id": 639268,
+        "title": "南蛮人",
+        "position": 0,
+        "note": "2026-12-29 · 编辑年度精选 #2",
+        "source_url": "https://realsound.jp/book/2026/12/post-2627510.html"
+      },
+      {
+        "id": 627100,
+        "title": "ユメジエホン",
+        "position": 0,
+        "note": "2026-12-29 · 编辑年度精选 #3",
+        "source_url": "https://realsound.jp/book/2026/12/post-2627510.html"
+      },
+      {
+        "id": 686378,
+        "title": "笑わないでよ しじまさん",
+        "position": 0,
+        "note": "2026-12-29 · 编辑年度精选 #4",
+        "source_url": "https://realsound.jp/book/2026/12/post-2627510.html"
+      },
+      {
+        "id": 643309,
+        "title": "ヒトナー",
+        "position": 0,
+        "note": "2026-12-29 · 编辑年度精选 #5",
+        "source_url": "https://realsound.jp/book/2026/12/post-2627510.html"
+      },
+      {
+        "id": 523305,
+        "title": "THE BAND",
+        "position": 0,
+        "note": "2025-12-28 · 编辑年度精选 #2",
+        "source_url": "https://realsound.jp/book/2025/12/post-2264129.html"
+      },
+      {
+        "id": 589670,
+        "title": "家守綺譚",
+        "position": 0,
+        "note": "2025-12-28 · 编辑年度精选 #3",
+        "source_url": "https://realsound.jp/book/2025/12/post-2264129.html"
+      },
+      {
+        "id": 23482,
+        "title": "天国に結ぶ戀",
+        "position": 0,
+        "note": "2025-12-28 · 编辑年度精选 #5",
+        "source_url": "https://realsound.jp/book/2025/12/post-2264129.html"
+      },
+      {
+        "id": 483670,
+        "title": "かまくらBAKE猫倶楽部",
+        "position": 0,
+        "note": "2024-12-29 · 编辑年度精选 #1",
+        "source_url": "https://realsound.jp/book/2024/12/post-1879958.html"
+      },
+      {
+        "id": 378040,
+        "title": "佐々々奈々の究明",
+        "position": 0,
+        "note": "2024-12-29 · 编辑年度精选 #2",
+        "source_url": "https://realsound.jp/book/2024/12/post-1879958.html"
+      },
+      {
+        "id": 458377,
+        "title": "DOGA",
+        "position": 0,
+        "note": "2024-12-29 · 编辑年度精选 #3",
+        "source_url": "https://realsound.jp/book/2024/12/post-1879958.html"
+      },
+      {
+        "id": 238887,
+        "title": "呪術廻戦",
+        "position": 0,
+        "note": "2024-12-29 · 编辑年度精选 #5",
+        "source_url": "https://realsound.jp/book/2024/12/post-1879958.html"
+      }
+    ]
+  }
+]

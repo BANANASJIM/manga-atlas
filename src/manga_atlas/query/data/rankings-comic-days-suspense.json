@@ -1,0 +1,133 @@
+[
+  {
+    "id": "comic-days-suspense",
+    "title": "Comic DAYS · 悬疑周榜",
+    "group": "ranking",
+    "source": "讲谈社 コミックDAYS",
+    "source_url": "https://comic-days.com/ranking?name=%E3%82%B5%E3%82%B9%E3%83%9A%E3%83%B3%E3%82%B9",
+    "updated": "2026-12-30",
+    "description": "讲谈社 Comic DAYS 悬疑（サスペンス）分类近 7 日热度前 20 名。",
+    "entries": [
+      {
+        "id": 462533,
+        "title": "ねずみの初恋",
+        "position": 1,
+        "source_url": "https://comic-days.com/episode/14079602755391639783"
+      },
+      {
+        "id": null,
+        "title": "深淵のテレパス ーあしや超常現象調査ー",
+        "position": 2,
+        "source_url": "https://comic-days.com/episode/12207421984548893785"
+      },
+      {
+        "id": 560144,
+        "title": "歌舞伎町カラオケ店員としくにさん",
+        "position": 3,
+        "source_url": "https://comic-days.com/episode/2550912965579512783"
+      },
+      {
+        "id": 526416,
+        "title": "金田一パパの事件簿",
+        "position": 4,
+        "source_url": "https://comic-days.com/episode/2550912965038855674"
+      },
+      {
+        "id": 451031,
+        "title": "ゴールデンドロップ",
+        "position": 5,
+        "source_url": "https://comic-days.com/episode/4856001361242284853"
+      },
+      {
+        "id": 656771,
+        "title": "リアルター",
+        "position": 6,
+        "source_url": "https://comic-days.com/episode/2551460910048751655"
+      },
+      {
+        "id": 565215,
+        "title": "Q.E.D. UNIV. ―証明終了―",
+        "position": 7,
+        "source_url": "https://comic-days.com/episode/2550912965158044025"
+      },
+      {
+        "id": 709866,
+        "title": "超穴理論",
+        "position": 8,
+        "source_url": "https://comic-days.com/episode/12207421983769977389"
+      },
+      {
+        "id": 508512,
+        "title": "罪と罰のスピカ",
+        "position": 9,
+        "source_url": "https://comic-days.com/episode/2550689798902002735"
+      },
+      {
+        "id": 153175,
+        "title": "彼岸島 48日後…",
+        "position": 10,
+        "source_url": "https://comic-days.com/episode/13932016480029400676"
+      },
+      {
+        "id": null,
+        "title": "Wちゃん。",
+        "position": 11,
+        "source_url": "https://comic-days.com/episode/12207421983668006176"
+      },
+      {
+        "id": null,
+        "title": "ドスカルト",
+        "position": 12,
+        "source_url": "https://comic-days.com/episode/12207421983882213531"
+      },
+      {
+        "id": null,
+        "title": "ザ・ゲームスターズ",
+        "position": 13,
+        "source_url": "https://comic-days.com/episode/3269754496815835564"
+      },
+      {
+        "id": null,
+        "title": "龍狩のナト",
+        "position": 14,
+        "source_url": "https://comic-days.com/episode/2551460909656239185"
+      },
+      {
+        "id": 691442,
+        "title": "みんな蛍を殺したかった",
+        "position": 15,
+        "source_url": "https://comic-days.com/episode/12207421983463035597"
+      },
+      {
+        "id": 614138,
+        "title": "虐幸のくるちゃん",
+        "position": 16,
+        "source_url": "https://comic-days.com/episode/2551460909810690716"
+      },
+      {
+        "id": null,
+        "title": "Dead or Trade",
+        "position": 17,
+        "source_url": "https://comic-days.com/episode/12207421984411716203"
+      },
+      {
+        "id": 596868,
+        "title": "接待麻雀課",
+        "position": 18,
+        "source_url": "https://comic-days.com/episode/2550912965688644600"
+      },
+      {
+        "id": 635111,
+        "title": "死んだ木村を上演",
+        "position": 19,
+        "source_url": "https://comic-days.com/episode/2551460909687428157"
+      },
+      {
+        "id": 604141,
+        "title": "死んだ石井の大群",
+        "position": 20,
+        "source_url": "https://comic-days.com/episode/2551460909687515633"
+      }
+    ]
+  }
+]

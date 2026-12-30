@@ -68,10 +68,39 @@ def test_search_paging(client: TestClient, settings: Settings) -> None:
 
 
 @pytest.mark.parametrize(
-    "params", [{"sort": "nope"}, {"y": "20x0"}, {"a": "abc"}, {"limit": "0"}, {"offset": "-1"}]
+    "params",
+    [
+        {"sort": "nope"},
+        {"y": "20x0"},
+        {"a": "abc"},
+        {"limit": "0"},
+        {"offset": "-1"},
+        {"sort": "random", "seed": "0"},
+        {"sort": "random", "seed": "-5"},
+        {"sort": "random", "seed": "abc"},
+    ],
 )
 def test_search_rejects_bad_params(client: TestClient, params: dict[str, str]) -> None:
     assert client.get("/api/search", params=params).status_code == 422
+
+
+def test_search_random_sort_is_seeded_and_paginates_without_duplicates(client: TestClient) -> None:
+    p1 = client.get(
+        "/api/search", params={"sort": "random", "seed": "42", "offset": "0", "limit": "4"}
+    ).json()
+    p2 = client.get(
+        "/api/search", params={"sort": "random", "seed": "42", "offset": "4", "limit": "5"}
+    ).json()
+    ids_42 = [i["id"] for i in p1["items"] + p2["items"]]
+    assert p1["seed"] == 42 and p2["seed"] == 42
+    assert len(ids_42) == 9 and len(set(ids_42)) == 9
+    repeat = client.get("/api/search", params={"sort": "random", "seed": "42", "limit": "9"}).json()
+    assert [i["id"] for i in repeat["items"]] == ids_42
+    other = client.get("/api/search", params={"sort": "random", "seed": "999", "limit": "9"}).json()
+    ids_999 = [i["id"] for i in other["items"]]
+    assert len(set(ids_999)) == 9 and ids_999 != ids_42
+    auto = client.get("/api/search", params={"sort": "random", "region": "韩国"}).json()
+    assert isinstance(auto["seed"], int) and auto["seed"] >= 1 and auto["total"] == 2
 
 
 def test_suggest_and_work(client: TestClient) -> None:

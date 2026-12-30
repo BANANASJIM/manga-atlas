@@ -51,6 +51,8 @@ export function append(el, children) {
 
 // Static, trusted path data for the few icons the UI needs.
 const ICONS = {
+  podium: '<path d="M2 13.5V8h4V3h4v7h4v3.5zM6 8v5M10 10v3"/>',
+  share: '<path d="M5.2 7H3v6.5h10V7h-2.2M8 10V2m-3 3 3-3 3 3"/>',
   search: '<circle cx="7" cy="7" r="4.6"/><path d="M10.5 10.5 14 14"/>',
   grid: '<rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="9" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="2.5" y="9" width="4.5" height="4.5" rx="1"/><rect x="9" y="9" width="4.5" height="4.5" rx="1"/>',
   list: '<path d="M2.5 4h11M2.5 8h11M2.5 12h11"/>',
@@ -70,6 +72,14 @@ const ICONS = {
   download: '<path d="M8 2.6v7.2M5.2 7.2 8 10l2.8-2.8M3 12.6h10"/>',
   checkAll: '<path d="M2.2 8.2 5 11l5.5-6M7.6 11l6.2-6"/>',
   swap: '<path d="M3 5.5h9.5m-2.5-2.5 2.5 2.5-2.5 2.5M13 10.5H3.5M6 8l-2.5 2.5L6 13"/>',
+  adjust: '<path d="M2 5h2m4 0h6M2 11h6m4 0h2"/><circle cx="6" cy="5" r="1.7"/><circle cx="10" cy="11" r="1.7"/>',
+  locate: '<circle cx="8" cy="8" r="4.5"/><circle cx="8" cy="8" r="1"/><path d="M8 1v2M8 13v2M1 8h2M13 8h2"/>',
+  order: '<path d="M4.5 13V3m-2.2 2.2L4.5 3l2.2 2.2M11.5 3v10m-2.2-2.2 2.2 2.2 2.2-2.2"/>',
+  vertical: '<rect x="3.5" y="1.5" width="9" height="5" rx="1"/><rect x="3.5" y="9.5" width="9" height="5" rx="1"/>',
+  rtl: '<rect x="1.5" y="2" width="13" height="12" rx="1.5"/><path d="M11 8H5m2.5-2.5L5 8l2.5 2.5"/>',
+  ltr: '<rect x="1.5" y="2" width="13" height="12" rx="1.5"/><path d="M5 8h6m-2.5-2.5L11 8l-2.5 2.5"/>',
+  spread: '<rect x="1.5" y="2" width="13" height="12" rx="1.5"/><path d="M8 2v12"/>',
+  dice: '<rect x="2.2" y="2.2" width="11.6" height="11.6" rx="2.2"/><circle cx="5.5" cy="5.5" r=".9" fill="currentColor" stroke="none"/><circle cx="10.5" cy="5.5" r=".9" fill="currentColor" stroke="none"/><circle cx="8" cy="8" r=".9" fill="currentColor" stroke="none"/><circle cx="5.5" cy="10.5" r=".9" fill="currentColor" stroke="none"/><circle cx="10.5" cy="10.5" r=".9" fill="currentColor" stroke="none"/>',
 };
 
 export function icon(name) {

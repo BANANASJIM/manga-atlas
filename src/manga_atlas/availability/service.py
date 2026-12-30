@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable
+from itertools import batched
 from typing import Any
 
 from fastapi import Request
@@ -12,7 +13,7 @@ from manga_atlas.availability.checker import Checker
 from manga_atlas.availability.executor import Executor
 from manga_atlas.config import Settings
 from manga_atlas.match import Matcher
-from manga_atlas.suwayomi import SuwayomiAPI, SuwayomiError, client_for
+from manga_atlas.suwayomi import MangaUpload, SuwayomiAPI, SuwayomiError, client_for
 
 ClientFactory = Callable[[Settings], SuwayomiAPI]
 
@@ -27,6 +28,26 @@ class Service:
         self.loop = asyncio.get_running_loop()
         self.library_lock = asyncio.Lock()
         self.library_synced: float | None = None  # loop time of the last successful sync
+
+        self._uploads_lock = asyncio.Lock()
+        self._uploads: list[MangaUpload] | None = None
+        self._upload_ids: tuple[int, ...] = ()
+        self._uploads_until = 0.0
+
+    async def latest_uploads(self, ids: tuple[int, ...]) -> list[MangaUpload] | None:
+        """Share one snapshot across search pages. A new mapping bypasses the cache."""
+        async with self._uploads_lock:
+            if ids != self._upload_ids or self.loop.time() >= self._uploads_until:
+                uploads = []
+                try:
+                    for batch in batched(ids, self.settings.search_uploads_batch):
+                        uploads.extend(await self.client.latest_uploads(batch))
+                    self._uploads = uploads
+                except SuwayomiError:
+                    self._uploads = None
+                self._upload_ids = ids
+                self._uploads_until = self.loop.time() + self.settings.search_uploads_ttl_s
+            return self._uploads
 
     async def status(self) -> dict[str, Any]:
         """Suwayomi reachability and each enabled source's breaker."""

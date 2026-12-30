@@ -24,6 +24,53 @@ key is an error, and a list replaces the default list rather than adding to it.
 | `source_interval_s`, `source_timeout_s` | The pause between two requests to one source, and how long to wait for one. |
 | `cache_hit_ttl_days`, `cache_miss_ttl_days` | How long a found or not-found answer is trusted. |
 
+## Rankings
+
+Open `/rankings` to see the local charts. An external list shows its original positions, date and
+source. The X list is a selection of manga-related posts from [いまバズ](https://imabazu.com/anime/).
+It keeps the highest post per matched work, so positions may have gaps. The
+[Oricon](https://www.oricon.co.jp/rank/obc/w/) chart ranks individual volumes.
+
+The Bangumi charts use the installed catalogue. Set `ranking_genres`, `ranking_limit`,
+`ranking_min_votes` and `ranking_recent_years` to adjust the genre choices, maximum list length,
+score threshold in votes and publication window. Discovery's `?sort=updated` uses the newest
+chapter upload date known to local Suwayomi for each matched work. Unknowns come last. This sort
+does not refresh manga sources. The default cache lasts 60 seconds (`search_uploads_ttl_s`).
+
+The combined chart requires at least two distinct sources (`ranking_min_sources`). Only the most
+recent edition of each award contributes, and its divisions count as one source. Source count
+comes first, then relative placement and Bangumi ratings. Unranked picks count toward coverage.
+The independent discovery chart highlights works absent from the current mainstream charts,
+favoring recent and less widely collected manga. Both charts offer genre filters and links to
+the original lists.
+
+After building the catalogue, run `manga-atlas refresh-rankings` to check external sources.
+The optional `manga-atlas-rankings.timer` does this on Wednesday mornings. Each source updates
+independently. The app reads valid snapshots in `data_dir/rankings/` on the next request. A network
+or format error leaves the last good snapshot in place. Reloading the page reads local data.
+
+Use `--only x`, `--only oricon`, `--only comic-days`, `--only community`, `--only indie` or
+`--only annual` to refresh a single group. Weekly sources include X posts, Oricon sales and
+[Comic DAYS](https://comic-days.com/ranking) (general and suspense); community genre polls come
+from [みんなのランキング](https://ranking.net/). Independent selections include themed reading
+lists from [次に読む漫画](https://www.thenextmanga.com/), first-volume reviews from
+[マンガ一巻読破](https://happysad.jugem.jp/), weekly picks from
+[みんなのブック](https://minnanobook.com/picks), monthly volumes from
+[漫画ユートピア](https://manga-utopia.com/topics), annual editor BEST5 picks from
+[Real Sound Book](https://realsound.jp/book/) and theme guides from
+[マンガペディア](https://mangapedia.com/gd/). Award sites, historical lists and announcements
+supply new annual editions. Old edition links remain valid. The dated editorial selections are
+separate from the combined ranking.
+
+Some sources substitute the fetch time for missing upload dates. The latest-chapter sort skips
+timestamps in the same second as the fetch and checks other matched sources. This can exclude
+a genuine upload fetched in that second.
+
+```sh
+systemctl --user list-timers manga-atlas-rankings.timer
+journalctl --user -u manga-atlas-rankings.service -n 40
+```
+
 ## Sources
 
 Each entry of `sources` is a table:
@@ -66,4 +113,4 @@ systemctl --user edit manga-atlas.service
 # ExecStart=/path/to/manga-atlas/.venv/bin/manga-atlas serve
 ```
 
-Do the same for `manga-atlas-build.service` with `build`.
+Use `build` for `manga-atlas-build.service` and `refresh-rankings` for `manga-atlas-rankings.service`.

@@ -31,6 +31,7 @@ import {
   cycleTag,
   defaultSort,
   effectiveSort,
+  freshSeed,
   normYear,
   onlyTag,
   parseState,
@@ -48,6 +49,10 @@ function normalize(d) {
   const th = d.tag_header;
   return {
     total: d.total ?? 0,
+    seed: d.seed != null ? String(d.seed) : '',
+    updatesAvailable: d.updates_available !== false,
+    updatesVersion: d.updates_version,
+    updatesChanged: d.updatesChanged,
     items: d.items ?? [],
     facets: d.facets ?? {},
     tagHeader: th?.tag ? { ...th.tag, related: th.related ?? [], authors: th.people ?? [] } : null,
@@ -144,13 +149,15 @@ export function renderBrowse(root, loc, hstate, { pop }) {
   async function fetchFirst(want) {
     const data = await api.search(state, 0, want, ctrl.signal);
     const items = data.items ?? [];
+    const reqState = data.seed != null && !state.seed ? { ...state, seed: String(data.seed) } : state;
     while (items.length < Math.min(want, data.total ?? 0)) {
       let page;
       try {
-        page = await api.search(state, items.length, want - items.length, ctrl.signal);
+        page = await api.search(reqState, items.length, want - items.length, ctrl.signal);
       } catch {
         break;
       }
+      if (page.updates_version !== data.updates_version) return { ...data, items, updatesChanged: true };
       if (!page.items?.length) break;
       items.push(...page.items);
     }
@@ -544,16 +551,42 @@ export function renderBrowse(root, loc, hstate, { pop }) {
     );
     els.check = total ? h('button.btn.check', { type: 'button', onclick: toggleBatch }, W.checkPage) : null;
     const current = effectiveSort(state);
+    els.reroll =
+      total > 1 && current === 'random'
+        ? h(
+            'button.btn.reroll',
+            { type: 'button', onclick: () => go({ ...state, sort: 'random', seed: freshSeed() }) },
+            icon('refresh'),
+            W.reroll,
+          )
+        : null;
+    els.lucky = total
+      ? h('button.btn.lucky', { type: 'button', onclick: pickRandom }, icon('dice'), W.lucky)
+      : null;
     const sorts = state.q ? [TEXT_SORT, ...SORTS] : SORTS;
     const sortSeg = segmented(
       W.sortLabel,
       sorts.map((s) => ({
         label: W.sorts[s],
         on: s === current,
-        data: { 'data-sort': s },
-        pick: () => go({ ...state, sort: s === defaultSort(state) ? '' : s }),
+        data: {
+          'data-sort': s,
+          title:
+            s === 'date'
+              ? W.sortByRelease
+              : s === 'updated'
+                ? W.sortByUpdate
+                : s === 'random'
+                  ? W.sortByRandom
+                  : null,
+        },
+        pick: () => {
+          if (s === 'random') go({ ...state, sort: 'random', seed: freshSeed() });
+          else go({ ...state, sort: s === defaultSort(state) ? '' : s, seed: '' });
+        },
       })),
     );
+    sortSeg.classList.add('sort-options');
     const viewSeg = segmented(
       W.viewLabel,
       ['grid', 'list'].map((v) => ({
@@ -571,13 +604,36 @@ export function renderBrowse(root, loc, hstate, { pop }) {
       summary,
       els.filterBtn,
       els.check,
+      els.reroll,
+      els.lucky,
       h('span.grow'),
       total ? [sortSeg, viewSeg] : null,
+      total > 0 && current === 'updated'
+        ? h('p.sort-hint', { role: 'status' }, entry.data.updatesAvailable ? W.sortByUpdate : W.updatesUnavailable)
+        : null,
     );
   }
 
+  async function pickRandom() {
+    if (!els.lucky || els.lucky.disabled) return;
+    els.lucky.disabled = true;
+    try {
+      const data = await api.search({ ...state, sort: 'random', seed: freshSeed() }, 0, 1, ctrl.signal);
+      if (ctrl.signal.aborted) return;
+      const item = data.items?.[0];
+      if (item) {
+        navigate(`/work/${item.id}`, { state: { randomFrom: here(), randomTitle: summarize(state) } });
+        return;
+      }
+    } catch {
+      // ignore aborted or transient error; re-enable button below
+    }
+    if (!ctrl.signal.aborted && els.lucky) els.lucky.disabled = false;
+  }
+
   function make(item, i) {
-    return state.view === 'list' ? workRow(item, i) : workCard(item, i);
+    const card = state.view === 'list' ? workRow : workCard;
+    return card(item, i, state.sort === 'updated');
   }
 
   function cards() {
@@ -651,6 +707,7 @@ export function renderBrowse(root, loc, hstate, { pop }) {
   function watchEnd() {
     observer?.disconnect();
     if (!els.end || entry.data.items.length >= entry.data.total) return;
+    if (entry.data.updatesChanged) return askRefresh();
     observer = new IntersectionObserver(
       (list) => {
         if (list.some((e) => e.isIntersecting)) loadMore();
@@ -660,13 +717,25 @@ export function renderBrowse(root, loc, hstate, { pop }) {
     observer.observe(els.end);
   }
 
+  // Keep the previous snapshot readable. Restart at offset zero only on explicit refresh.
+  function askRefresh() {
+    observer?.disconnect();
+    entry.data.updatesChanged = true;
+    const refresh = () => {
+      entry.stale = true;
+      navigate(here(), { replace: true });
+    };
+    els.end.replaceChildren(W.updatesChanged, ' ', h('button.btn', { type: 'button', onclick: refresh }, W.refreshResults));
+  }
+
   async function loadMore() {
     const { data } = entry;
-    if (loadingMore || !els.list || data.items.length >= data.total) return;
+    if (loadingMore || !els.list || data.items.length >= data.total || data.updatesChanged) return;
     loadingMore = true;
     let more = null;
     try {
-      more = await api.search(state, data.items.length, PAGE_SIZE, ctrl.signal);
+      const reqState = data.seed && !state.seed ? { ...state, seed: data.seed } : state;
+      more = await api.search(reqState, data.items.length, PAGE_SIZE, ctrl.signal);
     } catch {
       if (!ctrl.signal.aborted) {
         const retry = h('button.link-btn', { type: 'button', onclick: loadMore }, W.retry);
@@ -675,6 +744,7 @@ export function renderBrowse(root, loc, hstate, { pop }) {
     }
     loadingMore = false;
     if (!more || ctrl.signal.aborted) return;
+    if (more.updates_version !== data.updatesVersion) return askRefresh();
     const fresh = more.items || [];
     const start = data.items.length;
     data.items.push(...fresh);

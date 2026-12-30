@@ -16,7 +16,7 @@ import {
   USER_TAGS_VISIBLE,
 } from './settings.js';
 import { canReachSuwayomi, shell } from './shell.js';
-import { browseURL, cacheKey, emptyState, parseState, summarize, uniq } from './state.js';
+import { browseURL, cacheKey, emptyState, freshSeed, parseState, summarize, uniq } from './state.js';
 import { getStatus, onStatus, peekStatus, refreshStatus } from './status.js';
 import { peekResults, rememberPerson, setFavorite, setReadable } from './store.js';
 import { clock, fmt, shortDate, W } from './words.js';
@@ -431,15 +431,34 @@ export function renderWork(root, id, hstate) {
   }
 
   function navBar() {
-    if (!ctx) return null;
-    const summary = summarize(parseState(new URL(ctx.from, location.origin).search));
-    const back = h('a.back', { href: ctx.from }, icon('left'), W.work.back);
-    // The results page is the previous history entry: going back restores its scroll and selection.
+    const fromBoard = typeof hstate.boardURL === 'string';
+    const fromRandom = typeof hstate.randomFrom === 'string';
+    const boardIds = Array.isArray(hstate.boardIds) ? hstate.boardIds : null;
+    if (!ctx && !fromBoard && !fromRandom) return null;
+    const label = fromBoard ? W.rankings.back : W.work.back;
+    const backHref = ctx?.from || hstate.boardURL || hstate.randomFrom;
+    const back = h('a.back', { href: backHref }, icon('left'), label);
     back.addEventListener('click', (e) => {
       if (!plainClick(e)) return;
       e.preventDefault();
-      history.back();
+      if (hstate.randomStep) navigate(backHref);
+      else history.back();
     });
+    const anotherBtn =
+      fromRandom || (boardIds && boardIds.length > 1)
+        ? h('button.btn.lucky', { type: 'button', onclick: () => nextRandom(anotherBtn) }, icon('dice'), W.work.anotherRandom)
+        : null;
+    if (!ctx) {
+      const ctxLabel = fromBoard ? hstate.boardTitle : hstate.randomTitle;
+      return h(
+        'nav.work-nav',
+        { 'aria-label': label },
+        back,
+        ctxLabel ? h('span.ctx', null, ctxLabel) : null,
+        anotherBtn ? [h('span.grow'), anotherBtn] : null,
+      );
+    }
+    const summary = summarize(parseState(new URL(ctx.from, location.origin).search));
     els.pos = h('span.pos');
     els.prev = h(
       'button.icon-btn',
@@ -461,6 +480,34 @@ export function renderWork(root, id, hstate) {
       els.prev,
       els.next,
     );
+  }
+
+  async function nextRandom(btn) {
+    if (!btn || btn.disabled) return;
+    const stepState = { ...hstate, randomStep: (hstate.randomStep || 0) + 1 };
+    if (Array.isArray(hstate.boardIds) && hstate.boardIds.length) {
+      const pool = hstate.boardIds.filter((wid) => wid !== id);
+      const list = pool.length ? pool : hstate.boardIds;
+      const pick = list[Math.floor(Math.random() * list.length)];
+      navigate(`/work/${pick}`, { state: stepState });
+      return;
+    }
+    if (typeof hstate.randomFrom !== 'string') return;
+    btn.disabled = true;
+    try {
+      const base = parseState(new URL(hstate.randomFrom, location.origin).search);
+      const data = await api.search({ ...base, sort: 'random', seed: freshSeed() }, 0, 2, ctrl.signal);
+      if (ctrl.signal.aborted) return;
+      const items = data.items || [];
+      const next = items.find((x) => x.id !== id) || items[0];
+      if (next) {
+        navigate(`/work/${next.id}`, { state: stepState });
+        return;
+      }
+    } catch {
+      // ignore aborted or transient error; re-enable below
+    }
+    if (!ctrl.signal.aborted) btn.disabled = false;
   }
 
   function titleBlock() {

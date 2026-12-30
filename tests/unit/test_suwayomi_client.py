@@ -454,3 +454,42 @@ def test_reader_queries_mutations_and_scoped_images() -> None:
     ):
         with pytest.raises(ValueError, match="unsupported"):
             run(c.fetch_image(bad))
+
+
+def test_latest_uploads_only_reads_cached_chapters() -> None:
+    def handler(body: dict[str, Any]) -> httpx.Response:
+        assert body["query"].startswith("query LatestUploads") and "fetchedAt" in body["query"]
+        assert "latestUploadedChapter" in body["query"] and "inLibrary" not in body["query"]
+        assert body["variables"] == {"ids": [1, 2, 3, 4]}
+        return data(
+            {
+                "mangas": {
+                    "nodes": [
+                        {"id": 1, "sourceId": "s", "latestUploadedChapter": None},
+                        {"id": 2, "sourceId": "s", "latestUploadedChapter": {"uploadDate": "0"}},
+                        {
+                            "id": 3,
+                            "sourceId": "s",
+                            "latestUploadedChapter": {
+                                "uploadDate": "1723334422110",
+                                "fetchedAt": "1723334424",
+                                "name": "Chapter",
+                            },
+                        },
+                        {
+                            "id": 4,
+                            "sourceId": "s",
+                            "latestUploadedChapter": {"fetchedAt": "1777777777777"},
+                        },
+                    ]
+                }
+            }
+        )
+
+    [upload] = run(client(handler).latest_uploads(range(1, 5)))
+    assert (upload.manga_id, upload.source_id) == (3, "s")
+    assert upload.fetched_at == 1723334424
+    assert (upload.upload_date, upload.name) == (1723334422110, "Chapter")
+    assert run(client(handler).latest_uploads([])) == []
+    with pytest.raises(SuwayomiUnavailable):
+        run(client(lambda _: data({"mangas": None})).latest_uploads([1]))

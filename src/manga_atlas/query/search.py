@@ -6,8 +6,10 @@ the tag overview are all read from it.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
+import random
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -22,16 +24,23 @@ from manga_atlas.build.schema import (
 )
 from manga_atlas.config import Settings
 from manga_atlas.query.db import Catalog, Handle
+from manga_atlas.query.uploads import Updates
 from manga_atlas.text import key
 
 TRIGRAM = 3  # FTS5 trigram MATCH needs this many characters; shorter terms scan with LIKE
-SORTS = ("rel", "rank", "heat", "score", "date", "fav")
+_RANDOM_MASK = 2147483647  # 2^31 - 1, keeps SQLite 64-bit integer mixing overflow-free
+SORTS = ("rel", "rank", "heat", "score", "date", "updated", "fav", "random")
 _ORDER = {  # {t}: table alias; "rel" without text falls back to heat
     "rel": "{t}.tier, {t}.collects DESC, {t}.id",
     "heat": "{t}.collects DESC, {t}.id",
     "rank": "{t}.rank_key, {t}.collects DESC, {t}.id",
     "score": "{t}.votes >= :score_votes DESC, {t}.score DESC NULLS LAST, {t}.votes DESC, {t}.id",
     "date": "{t}.date DESC NULLS LAST, {t}.id",
+    "updated": "u.uploaded DESC NULLS LAST, {t}.collects DESC, {t}.id",
+    "random": (
+        "((((({t}.id + :seed) & 2147483647) * 2654435761) & 2147483647)"
+        " * 1597334677) & 2147483647, {t}.id"
+    ),
 }
 ITEM_FIELDS = (
     "id", "title", "name", "name_cn", "year", "status", "region", "region_inferred", "score",
@@ -78,6 +87,7 @@ class Query:
     readable: bool = False  # only works with a fresh yes/maybe in state.db
     favorite: bool = False  # only the favorites in state.db
     sort: str = "rel"
+    seed: int | None = None  # deterministic shuffle seed for sort="random"
     offset: int = 0
     limit: int | None = None  # the page size; None: settings.search_limit
 
@@ -92,6 +102,8 @@ def _page(q: Query, frm: str, t: str, where: str, ranked: bool = False) -> str:
     """The page of ids among the candidates (FROM `frm` as `t`, WHERE `where`) in the asked order.
     "fav" comes in two parts, so heat walks its index and stops at the page end instead of sorting
     every candidate: the favorites by when they were added, then the rest."""
+    if q.sort == "updated":
+        frm += f" LEFT JOIN temp.uploads u ON u.work_id = {t}.id"
     if q.sort != "fav":
         return (
             f"SELECT {t}.id FROM {frm} WHERE {where}"
@@ -110,7 +122,13 @@ def _page(q: Query, frm: str, t: str, where: str, ranked: bool = False) -> str:
 
 def _page_args(settings: Settings, q: Query) -> dict[str, int]:
     limit = settings.search_limit if q.limit is None else q.limit
-    return {"limit": limit, "offset": q.offset, "score_votes": settings.score_min_votes}
+    seed = (q.seed & _RANDOM_MASK) or 1 if q.seed is not None else 1
+    return {
+        "limit": limit,
+        "offset": q.offset,
+        "score_votes": settings.score_min_votes,
+        "seed": seed,
+    }
 
 
 def enabled_sources(settings: Settings) -> str:
@@ -276,10 +294,44 @@ def plan(
     return found
 
 
-def search(h: Handle, settings: Settings, q: Query) -> dict[str, Any]:
+def search(
+    h: Handle, settings: Settings, q: Query, *, updates: Updates | None = None
+) -> dict[str, Any]:
+    if q.sort != "updated":
+        return _search(h, settings, q)
+    if updates:
+        h.con.execute(
+            "CREATE TEMP TABLE IF NOT EXISTS uploads(work_id INTEGER PRIMARY KEY, uploaded TEXT)"
+        )
+        h.con.execute("DELETE FROM temp.uploads")
+        h.con.executemany(
+            "INSERT INTO temp.uploads VALUES (?, ?)",
+            ((wid, stamp) for wid, (stamp, _) in updates.items()),
+        )
+    else:
+        q = replace(q, sort="heat")
+    result = _search(h, settings, q)
+    result["updates_available"] = updates is not None
+    # Paging by offset is valid only while both the catalogue and upload ordering agree.
+    dates = (
+        sorted((wid, stamp) for wid, (stamp, _) in updates.items()) if updates is not None else None
+    )
+    result["updates_version"] = hashlib.sha256(json.dumps((h.ident, dates)).encode()).hexdigest()
+    for item in result["items"]:
+        upload = updates.get(item["id"]) if updates else None
+        item["updated_at"], item["chapter_name"] = upload or (None, "")
+    return result
+
+
+def _search(h: Handle, settings: Settings, q: Query) -> dict[str, Any]:
     cat = h.catalog
     if q.sort == "fav" and not h.state:
         q = replace(q, sort="heat")  # no favorites to put first: what "fav" orders the rest by
+    if q.sort == "random":
+        seed = (
+            (q.seed & _RANDOM_MASK) or 1 if q.seed is not None else random.randint(1, _RANDOM_MASK)
+        )
+        q = replace(q, seed=seed)
     # What the condition chips need is known from the query alone, so it is told even when
     # nothing matches.
     asked = _resolve(cat, q.include)
@@ -289,7 +341,14 @@ def search(h: Handle, settings: Settings, q: Query) -> dict[str, Any]:
     found = plan(settings, q, [t for _, t in asked], list(excluded.values()), h.state)
     if found is None:
         chips = _chips(cat, included, excluded, {}, people)
-        return {"total": 0, "items": [], "facets": _facets(h, settings, {}, {}, {}, set(), chips)}
+        empty: dict[str, Any] = {
+            "total": 0,
+            "items": [],
+            "facets": _facets(h, settings, {}, {}, {}, set(), chips),
+        }
+        if q.sort == "random":
+            empty["seed"] = q.seed
+        return empty
     if not (found.terms or found.conds or found.exclude):
         return _browse_all(h, settings, q)
     con, args = h.con, found.sql.args
@@ -338,6 +397,8 @@ def search(h: Handle, settings: Settings, q: Query) -> dict[str, Any]:
         "items": items(h, settings, page),
         "facets": _facets(h, settings, counts, places, statuses, chosen, chips),
     }
+    if q.sort == "random":
+        result["seed"] = q.seed
     if len(found.include) == 1 and not found.terms:
         result["tag_header"] = _tag_header(h, settings, found.include[0], counts, total, chosen)
     return result
@@ -398,11 +459,14 @@ def _browse_all(h: Handle, settings: Settings, q: Query) -> dict[str, Any]:
         )
     ]
     chips = _chips(h.catalog, {}, {}, {}, [])
-    return {
+    out: dict[str, Any] = {
         "total": h.catalog.works,
         "items": items(h, settings, page),
         "facets": _facets(h, settings, *_whole(h, settings), set(), chips),
     }
+    if q.sort == "random":
+        out["seed"] = q.seed
+    return out
 
 
 def _place_status(h: Handle, source: str) -> tuple[dict[str, int], dict[str, int]]:

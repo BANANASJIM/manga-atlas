@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import random
 import threading
 import time
 from collections import Counter
@@ -53,6 +54,19 @@ ROLE_CODE = {label: int(role) for role, label in ROLE_LABELS.items()}
 
 # Generated works so the home page needs a second page.
 FILLER = 70
+CHAPTER_UPDATES = {101: "2026-09-10T12:00:00Z", 102: "2026-10-08T12:00:00Z"}
+BOARDS = [
+    ("consensus", "多榜入选", "combined"),
+    ("discoveries", "独立站挖宝", "combined"),
+    ("indie-shelf", "书店通信", "indie"),
+    ("books", "日本书店员推荐漫画 2026", "ranking"),
+    ("readers", "读者票选 2026", "ranking"),
+    ("prize", "年度漫画大赏", "awards"),
+    ("posts", "推特热门", "social"),
+    ("picks", "编辑部选书", "picks"),
+    ("recent", "近年佳作", "dynamic"),
+    ("acclaimed", "综合口碑", "dynamic"),
+]
 FILLER_ID = 1001
 FILLER_PERSON = 501
 FILLER_HEAD = "星海月风夜花雪梦光雨"
@@ -160,6 +174,7 @@ class Params:
     read: bool = False
     fav: bool = False
     sort: str = "rank"
+    seed: int | None = None
     offset: int = 0
     limit: int = 48
 
@@ -182,6 +197,7 @@ class Params:
             read=qp.get("read") == "1",
             fav=qp.get("fav") == "1",
             sort=qp.get("sort") or "rank",
+            seed=int(qp["seed"]) if qp.get("seed") else None,
             offset=int(qp.get("offset") or 0),
             limit=int(qp.get("limit") or 48),
         )
@@ -194,6 +210,7 @@ class Fake:
     step_s: float = 0.05  # delay before each NDJSON line
     status_delay_s: float = 0.0
     search_delay_s: float = 0.0  # before /api/search answers
+    updates_available: bool = True
     search_max: int = 200  # longest page /api/search returns, as config.py's search_max_limit
     fail_checks: bool = False  # the check stream itself fails (500)
     check_batch_max: int = 100  # works per /api/check, as config.py's check_batch_max
@@ -225,6 +242,7 @@ class Fake:
         self.step_s = 0.05
         self.status_delay_s = 0.0
         self.search_delay_s = 0.0
+        self.updates_available = True
         self.search_max = Fake.search_max
         self.check_batch_max = Fake.check_batch_max
         self.advertise_limit = True
@@ -327,15 +345,28 @@ class Fake:
             q = p.q.lower()
             return 0 if title == q else 1 if title.startswith(q) else 2
 
+        seed = (p.seed & 2147483647) or 1 if p.seed is not None else 1
+
+        def shuffled(w: Work) -> tuple[int, int]:
+            mixed = (((w["id"] + seed) & 2147483647) * 2654435761) & 2147483647
+            return (mixed * 1597334677) & 2147483647, w["id"]
+
         keys: dict[str, Callable[[Work], Any]] = {
             "heat": lambda w: -w["heat"],
             "score": lambda w: -(w["score"] or 0),
             "date": lambda w: -(w["year"] or 0),
+            "updated": lambda w: (-self.updated_at(w["id"]), w["id"]),
             "rel": lambda w: (rel(w), -w["heat"]),
             # the latest favorite first, then the other works by heat
             "fav": lambda w: (-self.favorites.get(w["id"], 0), -w["heat"]),
+            "random": shuffled,
         }
         return keys.get(p.sort, lambda w: (w["rank"] is None, w["rank"] or 0, -w["heat"]))
+
+    def updated_at(self, wid: int) -> int:
+        if not self.updates_available or wid not in CHAPTER_UPDATES:
+            return 0
+        return int(CHAPTER_UPDATES[wid][:10].replace("-", ""))
 
     def item(self, w: Work) -> dict[str, Any]:
         return {
@@ -448,7 +479,17 @@ class Fake:
         }
 
     def search(self, asked: Params) -> dict[str, Any]:
-        p = replace(asked, t=self.fold(asked.t), x=self.fold(asked.x))
+        seed = (
+            (asked.seed & 2147483647) or 1
+            if asked.seed is not None
+            else random.randint(1, 2147483647)
+        )
+        p = replace(
+            asked,
+            t=self.fold(asked.t),
+            x=self.fold(asked.x),
+            seed=seed if asked.sort == "random" else asked.seed,
+        )
         hits = sorted(
             (w for w in self.catalog.works.values() if self.matches(w, p)), key=self.sort_key(p)
         )
@@ -457,9 +498,74 @@ class Fake:
             "items": [self.result(w) for w in hits[p.offset : p.offset + p.limit]],
             "facets": self.facets(hits, p, asked),
         }
+        if p.sort == "random":
+            out["seed"] = p.seed
         if len(p.t) == 1 and not p.q:
             out["tag_header"] = self.tag_header(p.t[0])
+        if p.sort == "updated":
+            out["updates_version"] = "current" if self.updates_available else "offline"
+            out["updates_available"] = self.updates_available
+            for item in out["items"]:
+                item["updated_at"] = (
+                    CHAPTER_UPDATES.get(item["id"]) if self.updates_available else None
+                )
         return out
+
+    def rankings(self, board: str, genre: str) -> dict[str, Any]:
+        boards = [
+            {
+                "id": key,
+                "title": title,
+                "group": group,
+                "updated": "2026-09-16",
+                "source": "Bangumi Archive" if group == "dynamic" else "漫画读者协会",
+                "source_url": "" if group == "dynamic" else "https://example.org/books",
+                "description": "按读者推荐票数排序。" if group == "ranking" else "年度选书。",
+            }
+            for key, title, group in BOARDS
+        ]
+        selected = board or boards[0]["id"]
+        current = next((b for b in boards if b["id"] == selected), None)
+        genres = [n for n, tag in self.catalog.tags.items() if tag["grp"] == "genre"] + ["纪实"]
+        if not current or (
+            genre and (current["group"] not in {"dynamic", "combined"} or genre not in genres)
+        ):
+            raise HTTPException(status_code=422)
+        if current["group"] in {"dynamic", "combined"}:
+            items = (
+                []
+                if genre == "纪实"
+                else self.search(Params(t=(genre,) if genre else (), region="日本"))["items"]
+            )
+        else:
+            items = [
+                self.result(self.catalog.works[i]) for i in (101, 202, 203, 204, 201, 205, 102, 103)
+            ]
+            items.append({"id": None, "title": "还未收录的漫画 & More"})
+        for pos, item in enumerate(items, 1):
+            item["position"] = pos if current["group"] in {"ranking", "dynamic"} else 0
+            item["note"] = item.get("summary", "").split("\n")[0]
+            item["source_url"] = "https://example.org/post" if selected == "posts" else ""
+            if current["group"] == "combined":
+                evidence = [
+                    dict(
+                        board="indie-shelf",
+                        title="书店通信",
+                        position=0,
+                        source_url="https://example.org/column",
+                    )
+                ]
+                if selected == "consensus":
+                    evidence.append(
+                        dict(
+                            board="books",
+                            title="日本书店员推荐漫画 2026",
+                            position=pos,
+                            source_url="https://example.org/books",
+                        )
+                    )
+                item.update(source_count=len(evidence), evidence=evidence)
+        return {"boards": boards, "selected": selected, "genres": genres, "items": items}
 
     def suggest(self, q: str) -> dict[str, Any]:
         needle = q.lower()
@@ -902,6 +1008,10 @@ def create_app(fake: Fake) -> FastAPI:
     @app.get("/api/suggest")
     def api_suggest(q: str = "") -> dict[str, Any]:
         return fake.suggest(q.strip())
+
+    @app.get("/api/rankings")
+    def api_rankings(board: str = "", genre: str = "") -> dict[str, Any]:
+        return fake.rankings(board, genre)
 
     @app.get("/api/work/{wid}")
     def api_work(wid: int) -> dict[str, Any]:

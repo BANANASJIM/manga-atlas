@@ -24,8 +24,14 @@ The interface is in Chinese.
 
 - **Search as you type**: titles in Chinese (Simplified or Traditional), Japanese or any alias;
   tags to include or exclude (`#百合 -#恐怖`), authors (`作者:`), year, status, region and minimum
-  score. Sort by rank, popularity, score, date or when you added a favorite. Facet counts follow
-  every change, and every view is a URL, so a bookmark is a saved search.
+  score. Sort by rank, popularity, score, publication date, latest known chapter upload, when you
+  added a favorite or a seeded random shuffle (plus one-click random picks on discovery and
+  rankings). Facet counts follow every change, and every view is a URL, so a bookmark is a saved
+  search.
+- **Rankings (榜单)** at `/rankings` brings together Japanese manga awards, weekly sales, X
+  discussions, independent recommendations and genre charts. Follow a title back to the lists
+  that picked it, or look for works that only appeared on independent sites.
+  [Updating the charts](docs/configuration.md#rankings) is optional.
 - **Where to read (在哪读)**: the work page asks every configured source and marks each one ✓
   (the same work) or ≈ (probably the same work, for example under another translation but with
   the same author). 只看能读 keeps the works some source is known to carry; 检查本页 checks a whole
@@ -83,9 +89,11 @@ catalogue every Wednesday, after the Bangumi Archive's weekly release.
 uv tool install .          # puts the manga-atlas command in ~/.local/bin
 mkdir -p ~/.config/systemd/user
 cp deploy/manga-atlas.service deploy/manga-atlas-build.* ~/.config/systemd/user/
+cp deploy/manga-atlas-rankings.* ~/.config/systemd/user/
 systemctl --user daemon-reload
 systemctl --user enable --now manga-atlas.service       # http://127.0.0.1:4568
 systemctl --user enable --now manga-atlas-build.timer   # optional weekly rebuild
+systemctl --user enable --now manga-atlas-rankings.timer  # optional weekly chart refresh
 ```
 
 After a `git pull`, run `uv tool install --reinstall .` and `systemctl --user restart manga-atlas`.

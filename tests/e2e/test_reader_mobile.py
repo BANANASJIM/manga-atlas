@@ -8,6 +8,7 @@ import pytest
 from playwright.sync_api import Page, expect
 
 from .fake_backend import Fake
+from .helpers import install_touch_dispatch
 
 pytestmark = pytest.mark.e2e
 
@@ -134,7 +135,8 @@ def test_updates_batch_download_spread_zoom_source_switch_and_status(
 ) -> None:
     # Work page: favorite status selector + in-app source search & manual bind.
     page.goto("/work/101")
-    page.locator(".fav-toggle").click()
+    with page.expect_response("**/api/favorites/101"):
+        page.locator(".fav-toggle").click()
     status_sel = page.locator("select.work-status")
     expect(status_sel).to_be_visible()
     with page.expect_response("**/api/favorites/101"):
@@ -160,7 +162,8 @@ def test_updates_batch_download_spread_zoom_source_switch_and_status(
     ]
     page.goto("/updates")
     expect(page.locator(".hub-head h1")).to_have_text("追更动态")
-    first_card = page.locator(".hub-card.is-unread").first
+    # Tracking can put 51013 at the top. Keep it unread for the download check below.
+    first_card = page.locator('.hub-card.is-unread:not([data-chapter-id="51013"])').first
     expect(first_card).to_be_visible()
     cid = first_card.get_attribute("data-chapter-id")
     refresh_btn = page.locator(".hub-head button", has_text="检查更新")
@@ -261,6 +264,7 @@ def test_vertical_pull_and_wheel_overscroll_advances_chapter(page: Page, fake: F
     """Pulling up past bottom on mobile touch or overscrolling wheel opens next chapter at p.1,
     while rejecting mid-page swipes, pull cancellations, pinch, horizontal swipes & inertia."""
     page.set_viewport_size(MOBILE)
+    install_touch_dispatch(page)
     page.goto("/read/5101/51011?work=101")
     expect(page.locator(".rd-vertical .rd-img")).to_have_count(3)
     page.wait_for_function(
@@ -272,17 +276,10 @@ def test_vertical_pull_and_wheel_overscroll_advances_chapter(page: Page, fake: F
         "window.scrollTo(0, document.documentElement.scrollHeight - window.innerHeight - 80)"
     )
     page.evaluate("""() => {
-      const mk = (type, x, y) => {
-        const t = new Touch({ identifier: 10, target: document.body, clientX: x, clientY: y });
-        return new TouchEvent(type, {
-          bubbles: true, cancelable: true,
-          touches: type === 'touchend' ? [] : [t], changedTouches: [t],
-        });
-      };
-      document.body.dispatchEvent(mk('touchstart', 180, 560));
+      readerTouch('touchstart', 10, 180, 560);
       window.scrollTo(0, document.documentElement.scrollHeight);
-      document.body.dispatchEvent(mk('touchmove', 180, 420));
-      document.body.dispatchEvent(mk('touchend', 180, 420));
+      readerTouch('touchmove', 10, 180, 420);
+      readerTouch('touchend', 10, 180, 420);
     }""")
     expect(page.locator(".rd-ch")).to_have_text("第1话")
 
@@ -292,82 +289,43 @@ def test_vertical_pull_and_wheel_overscroll_advances_chapter(page: Page, fake: F
 
     # 2. Pull >= threshold shows ready prompt, then dragging back down cancels & resets fill.
     page.evaluate("""() => {
-      const mk = (type, x, y, id = 11) => {
-        const t = new Touch({ identifier: id, target: document.body, clientX: x, clientY: y });
-        return new TouchEvent(type, {
-          bubbles: true, cancelable: true,
-          touches: type === 'touchend' || type === 'touchcancel' ? [] : [t], changedTouches: [t],
-        });
-      };
-      document.body.dispatchEvent(mk('touchstart', 180, 520));
-      document.body.dispatchEvent(mk('touchmove', 180, 410));
+      readerTouch('touchstart', 11, 180, 520);
+      readerTouch('touchmove', 11, 180, 410);
     }""")
     expect(page.locator(".rd-pull-hint")).to_have_class(re.compile(r"\bready\b"))
     expect(page.locator(".rd-pull-text")).to_contain_text("松手进入下一话")
     page.evaluate("""() => {
-      const mk = (type, x, y, id = 11) => {
-        const t = new Touch({ identifier: id, target: document.body, clientX: x, clientY: y });
-        return new TouchEvent(type, {
-          bubbles: true, cancelable: true,
-          touches: type === 'touchend' ? [] : [t], changedTouches: [t],
-        });
-      };
-      document.body.dispatchEvent(mk('touchmove', 180, 515));
-      document.body.dispatchEvent(mk('touchend', 180, 515));
+      readerTouch('touchmove', 11, 180, 515);
+      readerTouch('touchend', 11, 180, 515);
     }""")
     expect(page.locator(".rd-ch")).to_have_text("第1话")
     expect(page.locator(".rd-pull-hint")).not_to_have_class(re.compile(r"\bready\b"))
 
     # 3. Adding a second finger mid-pull (pinch) resets the pull indicator.
     page.evaluate("""() => {
-      const mkT = (id, x, y) => new Touch({
-        identifier: id, target: document.body, clientX: x, clientY: y,
-      });
-      const fire = (type, ts, ch) => document.body.dispatchEvent(
-        new TouchEvent(type, { bubbles: true, touches: ts, changedTouches: ch })
-      );
-      const t1 = mkT(12, 180, 520);
-      const t1m = mkT(12, 180, 420);
-      const t2 = mkT(13, 240, 460);
-      fire('touchstart', [t1], [t1]);
-      fire('touchmove', [t1m], [t1m]);
-      fire('touchstart', [t1m, t2], [t2]);
+      readerTouch('touchstart', 12, 180, 520);
+      const first = readerTouch('touchmove', 12, 180, 420);
+      readerTouch('touchstart', 13, 240, 460, [first]);
     }""")
     expect(page.locator(".rd-pull-hint")).not_to_have_class(re.compile(r"\bready\b"))
 
     # 4. Horizontal swipe & touchcancel do not advance.
     page.evaluate("""() => {
-      const mk = (type, x, y, id) => {
-        const t = new Touch({ identifier: id, target: document.body, clientX: x, clientY: y });
-        return new TouchEvent(type, {
-          bubbles: true, cancelable: true,
-          touches: type === 'touchend' || type === 'touchcancel' ? [] : [t], changedTouches: [t],
-        });
-      };
-      document.body.dispatchEvent(mk('touchstart', 180, 520, 14));
-      document.body.dispatchEvent(mk('touchmove', 320, 420, 14));
-      document.body.dispatchEvent(mk('touchend', 320, 420, 14));
-      document.body.dispatchEvent(mk('touchstart', 180, 520, 15));
-      document.body.dispatchEvent(mk('touchmove', 180, 410, 15));
-      document.body.dispatchEvent(mk('touchcancel', 180, 410, 15));
+      readerTouch('touchstart', 14, 180, 520);
+      readerTouch('touchmove', 14, 320, 420);
+      readerTouch('touchend', 14, 320, 420);
+      readerTouch('touchstart', 15, 180, 520);
+      readerTouch('touchmove', 15, 180, 410);
+      readerTouch('touchcancel', 15, 180, 410);
     }""")
     expect(page.locator(".rd-ch")).to_have_text("第1话")
 
     # 5. Deliberate pull starting at bottom advances to chapter 2 at page 1 (scrollY == 0).
     with page.expect_response("**/api/reader/chapter/51012/progress"):
         page.evaluate("""() => {
-          const mk = (type, y) => {
-            const t = new Touch({
-              identifier: 16, target: document.body, clientX: 180, clientY: y,
-            });
-            return new TouchEvent(type, {
-              bubbles: true, cancelable: true,
-              touches: type === 'touchend' ? [] : [t], changedTouches: [t],
-            });
-          };
-          document.body.dispatchEvent(mk('touchstart', 520));
-          document.body.dispatchEvent(mk('touchmove', 410));
-          document.body.dispatchEvent(mk('touchend', 410));
+          readerTouch('touchstart', 16, 180, 520);
+          readerTouch('touchmove', 16, 180, 410);
+          readerTouch('touchend', 16, 180, 410);
         }""")
     page.wait_for_url("**/read/5101/51012?work=101")
     expect(page.locator(".rd-ch")).to_have_text("第2话")
