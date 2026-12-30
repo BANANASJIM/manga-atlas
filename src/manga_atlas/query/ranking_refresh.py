@@ -12,7 +12,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unicodedata import normalize
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 
 import httpx
 
@@ -22,6 +22,35 @@ from manga_atlas.query.db import CatalogMissing, open_catalog
 from manga_atlas.query.rankings import Board, Entry, current_boards
 
 _JST = timezone(timedelta(hours=9))
+
+
+def _same_site(origin: str, target: str) -> bool:
+    a = origin.lower().removeprefix("www.")
+    b = target.lower().removeprefix("www.")
+    return bool(a) and a == b
+
+
+def _get(client: httpx.Client, url: str, *, max_redirects: int = 5) -> httpx.Response:
+    """GET with bounded same-site redirects and no HTTPS downgrade."""
+    origin = urlsplit(url)
+    current = url
+    for _ in range(max_redirects + 1):
+        response = client.get(current)
+        if response.status_code in {301, 302, 303, 307, 308}:
+            location = response.headers.get("location")
+            if not location:
+                response.raise_for_status()
+            nxt = urljoin(current, location)
+            target = urlsplit(nxt)
+            if (origin.scheme == "https" and target.scheme != "https") or not _same_site(
+                origin.netloc, target.netloc
+            ):
+                raise ValueError(f"disallowed redirect: {nxt}")
+            current = nxt
+            continue
+        response.raise_for_status()
+        return response
+    raise ValueError(f"too many redirects: {url}")
 
 
 def _key(text: str) -> str:
@@ -60,8 +89,9 @@ class _Titles:
 
     def sale(self, title: str, credits: str) -> int | None:
         # Different drawings of the same story may share a title and the original author.
-        artists = re.findall(r"\((?:画|漫画|作画)\)([^/]+)", normalize("NFKC", credits))
-        people = {_key(s) for s in artists or re.split(r"[/,、]|\([^)]*\)", credits)}
+        norm = normalize("NFKC", credits)
+        artists = re.findall(r"\((?:画|漫画|作画)\)([^/]+)", norm)
+        people = {k for s in (artists or re.split(r"[/,、]|\([^)]*\)", norm)) if (k := _key(s))}
         matches = set()
         for wid in self.sales.get(_sales_key(title), ()):
             rows = self.con.execute(
@@ -90,7 +120,13 @@ class _Posts(HTMLParser):
             self.cards.append(a)
         if tag == "details":
             self.note = "note" in classes
-        if tag == "p" and self.note and not classes and self.cards:
+        if (
+            tag == "p"
+            and self.note
+            and not classes
+            and self.cards
+            and "topic" not in self.cards[-1]
+        ):
             self.capture = True
             self.cards[-1]["topic"] = ""
 
@@ -349,8 +385,7 @@ def refresh_rankings(settings: Settings, only: str | None = None) -> int:
                 continue
             try:
                 if url not in pages:
-                    response = client.get(url)
-                    response.raise_for_status()
+                    response = _get(client, url)
                     try:
                         pages[url] = response.content.decode("utf-8")
                     except UnicodeDecodeError:
@@ -393,5 +428,5 @@ def refresh_rankings(settings: Settings, only: str | None = None) -> int:
         if only in (None, "indie"):
             from manga_atlas.query.ranking_indie import refresh_indie
 
-            failed = bool(refresh_indie(settings, client)) or failed
+            failed = bool(refresh_indie(settings, client, titles)) or failed
     return int(failed)

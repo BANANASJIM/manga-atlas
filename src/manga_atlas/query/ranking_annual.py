@@ -15,7 +15,7 @@ from xml.etree import ElementTree
 import httpx
 
 from manga_atlas.config import Settings
-from manga_atlas.query.ranking_refresh import _key, _save, _Titles
+from manga_atlas.query.ranking_refresh import _get, _key, _save, _Titles
 from manga_atlas.query.rankings import Board, Entry, current_boards
 
 _JST = timezone(timedelta(hours=9))
@@ -30,6 +30,15 @@ _TEZUKA_PRIZES = {
     "新生賞": "新生赏",
     "短編賞": "短篇赏",
     "特別賞": "特别赏",
+}
+_RANKED_MIN = {
+    "konomanga-men": 10,
+    "konomanga-women": 10,
+    "konomanga-yome": 10,
+    "booksellers": 15,
+    "tsugimanga-comics": 20,
+    "tsugimanga-web": 20,
+    "note-rookies": 10,
 }
 _JCA_HEADINGS = {
     "大賞": "大赏",
@@ -166,8 +175,7 @@ class _Fetch:
             if host in self.last:
                 time.sleep(max(0, self.last[host] + self.interval - time.monotonic()))
             try:
-                r = self.client.get(url, follow_redirects=True)
-                r.raise_for_status()
+                r = _get(self.client, url)
                 self.pages[url] = r.content.decode("utf-8")
             finally:
                 self.last[host] = time.monotonic()
@@ -335,7 +343,7 @@ def _new_board(
     elif family == "manga-taisho":
         if len(rows) < settings.ranking_taisho_min:
             raise ValueError("incomplete Manga Taisho results")
-    elif len(rows) < len(old.entries):
+    elif len(rows) < _RANKED_MIN.get(family, len(old.entries)):
         raise ValueError("incomplete ranking")
     unranked = family in {"kodansha", "shogakukan", "tezuka", "mangakakyokai"}
     entries: list[Entry] = []

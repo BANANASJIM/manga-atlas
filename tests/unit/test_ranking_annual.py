@@ -78,6 +78,13 @@ def test_annual_rejects_gaps_duplicates_and_low_coverage(
             annual._new_board(
                 settings, catalogue, "konomanga-men", old, edition, date(2027, 12, 20)
             )
+    # A previous edition with a tie at cutoff (11 entries) must not block a normal 10-entry year.
+    tied_old = old.model_copy(update={"entries": [*old.entries, old.entries[-1]]})
+    next_edition = annual._Edition(2028, "test", "https://example.org", rows)
+    board = annual._new_board(
+        settings, catalogue, "konomanga-men", tied_old, next_edition, date(2027, 12, 20)
+    )
+    assert len(board.entries) == 10
 
 
 def test_prize_index_handles_announcement_year_and_rank_badges() -> None:

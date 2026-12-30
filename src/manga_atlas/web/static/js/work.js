@@ -445,8 +445,9 @@ export function renderWork(root, id, hstate) {
       if (hstate.randomStep) navigate(backHref);
       else history.back();
     });
+    const canAnotherRandom = fromRandom && !(hstate.randomTotal != null && hstate.randomTotal <= 1);
     const anotherBtn =
-      fromRandom || (boardIds && boardIds.length > 1)
+      canAnotherRandom || (boardIds && boardIds.length > 1)
         ? h('button.btn.lucky', { type: 'button', onclick: () => nextRandom(anotherBtn) }, icon('dice'), W.work.anotherRandom)
         : null;
     if (!ctx) {
@@ -485,11 +486,12 @@ export function renderWork(root, id, hstate) {
 
   async function nextRandom(btn) {
     if (!btn || btn.disabled) return;
-    const stepState = { ...hstate, randomStep: (hstate.randomStep || 0) + 1 };
+    const { scrollY: _scrollY, ...baseState } = hstate;
+    const stepState = { ...baseState, randomStep: (hstate.randomStep || 0) + 1 };
     if (Array.isArray(hstate.boardIds) && hstate.boardIds.length) {
       const pool = hstate.boardIds.filter((wid) => wid !== id);
-      const list = pool.length ? pool : hstate.boardIds;
-      const pick = list[Math.floor(Math.random() * list.length)];
+      if (!pool.length) return;
+      const pick = pool[Math.floor(Math.random() * pool.length)];
       navigate(`/work/${pick}`, { state: stepState });
       return;
     }
@@ -500,7 +502,7 @@ export function renderWork(root, id, hstate) {
       const data = await api.search({ ...base, sort: 'random', seed: freshSeed() }, 0, 2, ctrl.signal);
       if (ctrl.signal.aborted) return;
       const items = data.items || [];
-      const next = items.find((x) => x.id !== id) || items[0];
+      const next = items.find((x) => x.id !== id);
       if (next) {
         navigate(`/work/${next.id}`, { state: stepState });
         return;

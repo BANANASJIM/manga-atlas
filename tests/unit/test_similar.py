@@ -51,6 +51,7 @@ def test_similar_excludes_self_and_bidirectional_relations(tmp_path: Path) -> No
         atlas.work(wid)
         atlas.tagged(wid, 1, 15)
         atlas.tagged(wid, 2, 15)
+    atlas.work(99)  # background work so doc_freq < total_works
     _relate(atlas, 1, 2, REL_SEQUEL)  # outgoing relation
     _relate(atlas, 3, 1, REL_PREQUEL)  # incoming relation
     atlas.save()
@@ -71,6 +72,7 @@ def test_similar_dedups_related_sequels_and_caps_creator(tmp_path: Path) -> None
         atlas.work(wid)
         atlas.tagged(wid, 1, 30 if wid in (1, 2) else 15)
         atlas.tagged(wid, 2, 30 if wid in (1, 2) else 15)
+    atlas.work(99)  # background work so doc_freq < total_works
     # Candidates 2 and 3 are sequels of each other -> only the stronger one (2) survives.
     _relate(atlas, 2, 3, REL_SEQUEL)
     # Candidates 4, 5, 6 share creator 10 -> at most 2 survive.
@@ -96,6 +98,7 @@ def test_similar_prefers_chinese_tags_over_jawiki_in_shared_tags(tmp_path: Path)
     atlas.tag(4, "智斗", "tag")
     for wid in (1, 2, 3, 4):
         atlas.work(wid)
+    atlas.work(99)  # background work so doc_freq < total_works
     # Work 1 & 2 share all four; jawiki tag has lowest df (2) while Chinese tags have df 2..4.
     atlas.tagged(1, 1, 0, src=TagSource.JAWIKI)
     atlas.tagged(2, 1, 0, src=TagSource.JAWIKI)
@@ -139,3 +142,16 @@ def test_similar_respects_limit_zero_and_handles_no_tags(tmp_path: Path) -> None
     assert d2_off is not None and d2_off["similar"] == []
     d2_on = work(h, settings, 2)
     assert d2_on is not None and [item["id"] for item in d2_on["similar"]] == [3]
+
+
+def test_similar_ignores_universal_tags_on_small_catalogue(tmp_path: Path) -> None:
+    atlas = Atlas(tmp_path)
+    atlas.tag(1, "漫画", "tag")
+    for wid in (1, 2, 3):
+        atlas.work(wid)
+        atlas.tagged(wid, 1, 10)
+    atlas.save()
+
+    settings = Settings(data_dir=tmp_path)
+    detail = work(open_catalog(settings), settings, 1)
+    assert detail is not None and detail["similar"] == []

@@ -29,6 +29,8 @@ from manga_atlas.text import key
 
 TRIGRAM = 3  # FTS5 trigram MATCH needs this many characters; shorter terms scan with LIKE
 _RANDOM_MASK = 2147483647  # 2^31 - 1, keeps SQLite 64-bit integer mixing overflow-free
+_RANDOM_X = "((({t}.id & 2147483647) * 2654435761) & 2147483647)"
+_RANDOM_Y = f"(({_RANDOM_X} | :seed) - ({_RANDOM_X} & :seed))"
 SORTS = ("rel", "rank", "heat", "score", "date", "updated", "fav", "random")
 _ORDER = {  # {t}: table alias; "rel" without text falls back to heat
     "rel": "{t}.tier, {t}.collects DESC, {t}.id",
@@ -38,8 +40,7 @@ _ORDER = {  # {t}: table alias; "rel" without text falls back to heat
     "date": "{t}.date DESC NULLS LAST, {t}.id",
     "updated": "u.uploaded DESC NULLS LAST, {t}.collects DESC, {t}.id",
     "random": (
-        "((((({t}.id + :seed) & 2147483647) * 2654435761) & 2147483647)"
-        " * 1597334677) & 2147483647, {t}.id"
+        f"(((({_RANDOM_Y} * 1597334677) >> 16) & 2147483647) * 2246822519) & 2147483647, {{t}}.id"
     ),
 }
 ITEM_FIELDS = (

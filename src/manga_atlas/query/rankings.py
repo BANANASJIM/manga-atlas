@@ -83,7 +83,9 @@ def current_boards(settings: Settings) -> dict[str, Board]:
         for b in boards.values()
         if series(b) != b.id and b.group in {"awards", "ranking", "social"}
     }
-    order = {series(b): i for i, b in enumerate(boards.values())}
+    order: dict[str, int] = {}
+    for i, b in enumerate(boards.values()):
+        order.setdefault(series(b), i)
     for path in sorted((settings.data_dir / "rankings").glob("rankings*.json")):
         try:
             rows = json.loads(path.read_bytes())

@@ -61,7 +61,7 @@ function normalize(d) {
 
 export function renderBrowse(root, loc, hstate, { pop }) {
   const state = parseState(loc.search);
-  const key = cacheKey(state);
+  let key = cacheKey(state);
   const ctrl = new AbortController();
   const els = {};
   let entry = null; // cached { data, selected }
@@ -137,6 +137,11 @@ export function renderBrowse(root, loc, hstate, { pop }) {
     }
     loading = false;
     if (ctrl.signal.aborted) return;
+    if (state.sort === 'random' && !state.seed && data.seed != null) {
+      state.seed = String(data.seed);
+      key = cacheKey(state);
+      history.replaceState(history.state, '', browseURL(state));
+    }
     entry = putResults(key, { data: normalize(data), selected: null });
     draw();
     restore();
@@ -622,7 +627,9 @@ export function renderBrowse(root, loc, hstate, { pop }) {
       if (ctrl.signal.aborted) return;
       const item = data.items?.[0];
       if (item) {
-        navigate(`/work/${item.id}`, { state: { randomFrom: here(), randomTitle: summarize(state) } });
+        navigate(`/work/${item.id}`, {
+          state: { randomFrom: here(), randomTitle: summarize(state), randomTotal: data.total ?? entry.data.total },
+        });
         return;
       }
     } catch {

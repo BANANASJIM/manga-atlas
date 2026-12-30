@@ -279,3 +279,42 @@ def test_comic_days_parses_next_data_normalizes_titles_and_guards_links(
     assert cli.main(command) == 1
     assert current_boards(settings)["comic-days-weekly"].updated == date(2030, 2, 4)
     assert suspense_path.read_bytes() == first_suspense
+
+
+def test_sale_fullwidth_credits_posts_first_paragraph_and_safe_redirects(
+    settings: Settings,
+) -> None:
+    from manga_atlas.query.db import open_catalog
+    from manga_atlas.query.ranking_refresh import _get, _Posts, _Titles
+
+    atlas = Atlas(settings.data_dir)
+    atlas.work(1, name="星の旅人")
+    atlas.con.execute("UPDATE work SET region='日本'")
+    atlas.person(1, "作者甲")
+    atlas.credit(1, 1, Role.ARTIST)
+    atlas.save()
+    titles = _Titles(open_catalog(settings).con)
+    assert titles.sale("星の旅人", "（原作）別名／（構成）作者甲") == 1
+
+    parser = _Posts()
+    parser.feed('<li class="card"><details class="note"><p>第一段</p><p>第二段</p></details></li>')
+    assert parser.cards[0]["topic"] == "第一段"
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        if url == "https://site.example/start":
+            return httpx.Response(302, headers={"Location": "https://www.site.example/final"})
+        if url == "https://www.site.example/final":
+            return httpx.Response(200, text="ok")
+        if url == "https://site.example/offsite":
+            return httpx.Response(302, headers={"Location": "https://evil.example/x"})
+        if url == "https://site.example/downgrade":
+            return httpx.Response(302, headers={"Location": "http://site.example/x"})
+        return httpx.Response(404)
+
+    with httpx.Client(transport=httpx.MockTransport(respond)) as client:
+        assert _get(client, "https://site.example/start").text == "ok"
+        with pytest.raises(ValueError, match="disallowed redirect"):
+            _get(client, "https://site.example/offsite")
+        with pytest.raises(ValueError, match="disallowed redirect"):
+            _get(client, "https://site.example/downgrade")

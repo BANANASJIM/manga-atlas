@@ -184,3 +184,30 @@ def test_multi_issue_minna_and_editorial_validation(indie: Settings, pages: dict
     pages[RS_POST] = "<p>no date</p>"
     pages[MP_GUIDE] = "<p>2024/05/18</p><h2>无书名</h2>"
     assert refresh(indie, pages) == 1
+
+
+def test_indie_dedups_by_work_id_matches_latest_url_and_ignores_script_dates(
+    indie: Settings, pages: dict[str, str]
+) -> None:
+    # Loose-key punctuation variants of the same work deduplicate by work_id;
+    # non-chronological picks keep board.source_url aligned with board.updated.
+    older_post = "https://realsound.example/book/2023/12/post-50.html"
+    newer_post = "https://realsound.example/book/2024/12/post-100.html"
+    pages[indie.ranking_realsound_url] = (
+        f'<a href="{older_post}">【2023年漫画BEST5】旧榜</a>'
+        f'<a href="{newer_post}">【2024年漫画BEST5】新榜</a>'
+    )
+    pages[older_post] = '{"datePublished":"2023-12-20T10:00:00+09:00"}<p>1位 『船〜』</p>'
+    pages[newer_post] = '{"datePublished":"2024-12-29T10:00:00+09:00"}<p>1位 『船~』</p>'
+    # Asset URL date inside <script> before <h2> must not override the visible article date.
+    pages[MP_GUIDE] = (
+        '<script>var img="/2019/01/01/banner.png";</script>'
+        "<header><time>2024/05/18</time></header><h2>『海』</h2>"
+    )
+    multi = replace(indie, ranking_realsound_features=2)
+    assert refresh(multi, pages) == 0
+    boards = load_boards(multi.data_dir / "rankings")
+    assert [e.id for e in boards["indie-realsound"].entries] == [3]
+    assert str(boards["indie-realsound"].updated) == "2024-12-29"
+    assert boards["indie-realsound"].source_url == newer_post
+    assert str(boards["indie-mangapedia"].updated) == "2024-05-18"

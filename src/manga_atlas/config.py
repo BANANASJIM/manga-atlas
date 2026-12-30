@@ -133,6 +133,7 @@ class Settings:
     ranking_community_url: str = "https://ranking.net/rankings/{slug}"
     ranking_community_limit: int = 20
     ranking_community_min: int = 10
+    # board_id:slug pairs; board_id must match an entry in packaged rankings-social-community.json
     ranking_community_boards: tuple[str, ...] = (
         "rn-grotesque:best-grotesque-manga",
         "rn-utsu:best-utsu-manga",
@@ -150,6 +151,7 @@ class Settings:
     ranking_tsugi_url: str = "https://tsugimanga.jp/winners_announcement/{category}"
     ranking_cmoa_url: str = "https://www.cmoa.jp/special/?page_id={prize}"
     ranking_note_rss: str = "https://note.jp/rss"
+    # Minimum catalogue match ratio for refreshed annual, Comic DAYS, and community boards
     ranking_annual_min_match: float = 0.5
     ranking_taisho_min: int = 10
     ranking_shogakukan_min: int = 3

@@ -99,6 +99,19 @@ def test_search_random_sort_is_seeded_and_paginates_without_duplicates(client: T
     other = client.get("/api/search", params={"sort": "random", "seed": "999", "limit": "9"}).json()
     ids_999 = [i["id"] for i in other["items"]]
     assert len(set(ids_999)) == 9 and ids_999 != ids_42
+    # Different seeds must genuinely permute rather than cyclically rotate one fixed order.
+    doubled = ids_42 + ids_42
+    assert not any(doubled[k : k + len(ids_999)] == ids_999 for k in range(len(ids_42)))
+    # Random single-work picks over 2 items should stay roughly balanced across seeds.
+    picks = [
+        client.get(
+            "/api/search",
+            params={"sort": "random", "region": "韩国", "seed": str(1000 + i * 7919), "limit": "1"},
+        ).json()["items"][0]["id"]
+        for i in range(60)
+    ]
+    counts = {wid: picks.count(wid) for wid in set(picks)}
+    assert len(counts) == 2 and min(counts.values()) >= 18
     auto = client.get("/api/search", params={"sort": "random", "region": "韩国"}).json()
     assert isinstance(auto["seed"], int) and auto["seed"] >= 1 and auto["total"] == 2
 

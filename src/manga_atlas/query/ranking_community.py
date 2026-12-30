@@ -12,7 +12,7 @@ import httpx
 
 from manga_atlas.build.tagsources.common import Pace
 from manga_atlas.config import Settings
-from manga_atlas.query.ranking_refresh import _key, _save, _Titles
+from manga_atlas.query.ranking_refresh import _get, _key, _save, _Titles
 from manga_atlas.query.rankings import Board, Entry, current_boards
 
 _CARD = re.compile(
@@ -113,8 +113,7 @@ def refresh_community(settings: Settings, client: httpx.Client, titles: _Titles)
         try:
             old = boards[board_id]
             pace.wait()
-            response = client.get(url, follow_redirects=True)
-            response.raise_for_status()
+            response = _get(client, url)
             new = _parse_ranking_net(response.text, url, settings, titles, old)
             if new.updated < old.updated or new == old:
                 print(f"{board_id}: unchanged ({old.updated})")

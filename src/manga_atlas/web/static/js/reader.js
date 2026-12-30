@@ -1089,7 +1089,10 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
     if (locked) suppressClickUntil = Date.now() + PULL_CLICK_SUPPRESS_MS;
     if (selectLast) {
       paintPull(0, false);
-      if (reached && canSelectLast()) jumpToPage(pages.length - 1, true);
+      if (reached && canSelectLast()) {
+        userScrolled = true;
+        jumpToPage(pages.length - 1, true);
+      }
     } else if (reached && canPullNext()) {
       paintPull(1, false);
       goChapter(data.next_chapter_id, { markCurrentRead: true, fromStart: true });
@@ -1151,12 +1154,8 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
       syncPullListener();
       return;
     }
-    if (widthChanged || prefs.fit === 'height') {
-      const rect = verticalPages[currentPage].getBoundingClientRect();
-      const top = pageOffset * (pageOffset < 0 ? rect.height : window.innerHeight);
-      window.scrollBy({ top: rect.top - top, behavior: 'instant' });
-      positionedY = window.scrollY;
-    } else if (
+    if (
+      !widthChanged &&
       heightShrank &&
       positionedY === null &&
       currentPage === pages.length - 1 &&
@@ -1164,6 +1163,11 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
     ) {
       // Keep the reader pinned at the chapter end when a mobile browser expands its bottom toolbar.
       window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' });
+    } else if (widthChanged || prefs.fit === 'height') {
+      const rect = verticalPages[currentPage].getBoundingClientRect();
+      const top = pageOffset * (pageOffset < 0 ? rect.height : window.innerHeight);
+      window.scrollBy({ top: rect.top - top, behavior: 'instant' });
+      positionedY = window.scrollY;
     }
     onScroll();
   };
@@ -1429,14 +1433,19 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
   function setZoom(on, clientX, clientY) {
     if (mode === 'vertical' || !els.single) return;
     clearTimeout(clickTimer);
-    zoomOn = on;
-    panX = 0;
-    panY = 0;
+    clickTimer = null;
     if (on) {
+      const bounds = panBounds();
+      if (!bounds) return;
+      zoomOn = true;
       const r = els.stage.getBoundingClientRect();
       panX = (r.left + r.width / 2 - clientX) * (READER_GESTURES.zoom - 1);
       panY = (r.top + r.height / 2 - clientY) * (READER_GESTURES.zoom - 1);
-      clampPan(panBounds());
+      clampPan(bounds);
+    } else {
+      zoomOn = false;
+      panX = 0;
+      panY = 0;
     }
     applyZoom();
   }
@@ -1464,7 +1473,13 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
       'aria-label': W.reader.progress,
       disabled: pages.length < 2,
       dir: mode === 'rtl' || mode === 'spread' ? 'rtl' : 'ltr',
+      onpointerdown: () => {
+        clearTimeout(clickTimer);
+        clickTimer = null;
+      },
       oninput: (e) => {
+        clearTimeout(clickTimer);
+        clickTimer = null;
         seeking = true;
         els.root.classList.add('seeking');
         paintProgress(Number(e.target.value) - 1);
@@ -1513,9 +1528,13 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
       icon('bookmark'),
     );
 
+    const clearTap = () => {
+      clearTimeout(clickTimer);
+      clickTimer = null;
+    };
     const topBar = h(
       'header.rd-top',
-      { inert: !hudVisible },
+      { inert: !hudVisible, onpointerdown: clearTap },
       h(
         'a.rd-btn',
         { href: LINKS.read(manga.id, wid), 'data-link': '', title: W.reader.backChapters, 'aria-label': W.reader.backChapters },
@@ -1554,7 +1573,7 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
 
     const bottomBar = h(
       'footer.rd-bottom',
-      { inert: !hudVisible },
+      { inert: !hudVisible, onpointerdown: clearTap },
       h('div.rd-slider-row', null, els.slider),
       h(
         'div.rd-nav-row',
@@ -1848,7 +1867,15 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
           const samePage = lastTap?.page === currentPage;
           lastTap = null;
           clickTimer = null;
-          if (!samePage || !single.isConnected || zoomedViewport() || drawerOpen || settingsOpen) return;
+          if (
+            !samePage ||
+            !single.isConnected ||
+            zoomedViewport() ||
+            drawerOpen ||
+            settingsOpen ||
+            seeking ||
+            navigating
+          ) return;
           if (!left && !right) toggleHud();
           else if (!zoomOn) turn((rtl ? left : right) ? 1 : -1);
         }, doubleTapMs);
@@ -2055,17 +2082,24 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
   }
 
   function toggleHud(force) {
+    clearTimeout(clickTimer);
+    clickTimer = null;
     hudVisible = typeof force === 'boolean' ? force : !hudVisible;
     hudScrollStart = null;
     els.root?.classList.toggle('hud-open', hudVisible);
     // CSS animates the bars off screen. Release range/button focus immediately.
     for (const bar of els.root.querySelectorAll('.rd-top, .rd-bottom')) bar.inert = !hudVisible;
-    if (!hudVisible && (settingsOpen || drawerOpen)) showPanel(null);
+    if (!hudVisible) {
+      cancelSeek();
+      if (settingsOpen || drawerOpen) showPanel(null);
+    }
   }
 
   function showPanel(panel, restoreFocus = true) {
     if (!els.root) return;
     clearTimeout(clickTimer);
+    clickTimer = null;
+    cancelSeek();
     hudScrollStart = null;
     const wasOpen = drawerOpen || settingsOpen;
     const trigger = drawerOpen ? '.rd-contents' : '.rd-preferences';
@@ -2181,8 +2215,10 @@ export function renderReaderChapter(root, mangaId, chapterId, loc) {
             prefs[key] = value;
             if (before?.height) {
               const after = anchor.getBoundingClientRect();
-              const shift = after.top - before.top * after.height / before.height;
+              const targetTop = before.top < 0 ? (before.top * after.height) / before.height : before.top;
+              const shift = after.top - targetTop;
               window.scrollBy({ top: shift, behavior: 'instant' });
+              if (positionedY !== null) positionedY = window.scrollY;
             }
             for (const button of currentTarget.parentElement.children) {
               button.classList.toggle('on', button === currentTarget);

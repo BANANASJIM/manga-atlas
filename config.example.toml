@@ -21,6 +21,11 @@
 # ranking_recent_years = 5  # including the archive year
 # ranking_genres = ["恋爱", "冒险", "悬疑"]
 
+# Similar works on the work page (IDF-weighted tag overlap). Set similar_limit = 0 to hide.
+# similar_limit = 8
+# similar_tag_max = 16
+# similar_pool_max = 150
+
 # Sources to check for each work, in this order. A `sources` list replaces the default one (the
 # publishers' own Japanese sites), so list every source you want. The ids below are those of the
 # Suwayomi extensions with these names; docs/configuration.md shows how to look up others.

@@ -17,7 +17,7 @@ from manga_atlas.build.schema import Role
 from manga_atlas.build.tagsources.common import Pace
 from manga_atlas.config import Settings
 from manga_atlas.query.db import CatalogMissing, open_catalog
-from manga_atlas.query.ranking_refresh import _key, _sales_key, _save, _Titles
+from manga_atlas.query.ranking_refresh import _get, _key, _sales_key, _save, _Titles
 from manga_atlas.query.rankings import Board, Entry, current_boards
 
 
@@ -32,7 +32,7 @@ class _Pick:
 
 def _next(settings: Settings, client: httpx.Client) -> list[_Pick]:
     """Hatena RSS includes full posts. Restrict extraction to numbered heading lists."""
-    xml = client.get(settings.ranking_next_rss).raise_for_status().content
+    xml = _get(client, settings.ranking_next_rss).content
     picks: list[_Pick] = []
     features = 0
     channel = ET.fromstring(xml).find("channel")
@@ -67,7 +67,7 @@ def _next(settings: Settings, client: httpx.Client) -> list[_Pick]:
 
 def _ikkan(settings: Settings, client: httpx.Client) -> list[_Pick]:
     """The mixed Atom feed labels first-volume recommendations explicitly."""
-    xml = client.get(settings.ranking_ikkan_atom).raise_for_status().content
+    xml = _get(client, settings.ranking_ikkan_atom).content
     picks: list[_Pick] = []
     feed = ET.fromstring(xml)
     if feed.tag.split("}")[-1] != "feed":
@@ -90,7 +90,7 @@ def _minna(settings: Settings, client: httpx.Client) -> list[_Pick]:
     """Discover the latest weekly issues from the editor's own index."""
     pace = Pace(settings.source_interval_s)
     pace.wait()
-    index = client.get(settings.ranking_minna_url).raise_for_status().text
+    index = _get(client, settings.ranking_minna_url).text
     issues = sorted(
         set(re.findall(r'href="/posts/weekly-(\d{4}-\d{2}-\d{2})"', index)), reverse=True
     )
@@ -101,7 +101,7 @@ def _minna(settings: Settings, client: httpx.Client) -> list[_Pick]:
         issue = date.fromisoformat(raw_date)
         url = urljoin(settings.ranking_minna_url, f"/posts/weekly-{issue}")
         pace.wait()
-        page = client.get(url).raise_for_status().text
+        page = _get(client, url).text
         count = re.search(r"<h1[^>]*>今週の注目マンガ(\d+)選", page)
         books = re.findall(r'<section class="mini-pick" data-series="([^"]+)"', page)
         if not count or len(books) != int(count[1]) or f'<time datetime="{issue}">' not in page:
@@ -114,7 +114,7 @@ def _utopia(settings: Settings, client: httpx.Client) -> list[_Pick]:
     """Prefer recent Japanese months, ignoring already published previews for later months."""
     pace = Pace(settings.source_interval_s)
     pace.wait()
-    index = client.get(settings.ranking_utopia_url).raise_for_status().text
+    index = _get(client, settings.ranking_utopia_url).text
     today = datetime.now(timezone(timedelta(hours=9))).date()
     issues = []
     seen_slugs: set[str] = set()
@@ -136,7 +136,7 @@ def _utopia(settings: Settings, client: httpx.Client) -> list[_Pick]:
         published = date.fromisoformat(posted_on.replace("/", "-"))
         url = urljoin(settings.ranking_utopia_url, slug)
         pace.wait()
-        page = client.get(url).raise_for_status().text
+        page = _get(client, url).text
         rows = re.findall(
             r'<h3>([^<]+)</h3>.*?class="topic-manga-card__title">([^<]+)<span>(\d+)巻</span>'
             r'</strong><span class="topic-manga-card__meta"><span>([^<]+)</span>'
@@ -163,9 +163,7 @@ def _realsound(settings: Settings, client: httpx.Client) -> list[_Pick]:
     """Extract numbered annual comic BEST5 selections by Real Sound Book editors and critics."""
     pace = Pace(settings.source_interval_s)
     pace.wait()
-    index = (
-        client.get(settings.ranking_realsound_url, follow_redirects=True).raise_for_status().text
-    )
+    index = _get(client, settings.ranking_realsound_url).text
     host = urlsplit(settings.ranking_realsound_url).netloc
     articles: list[str] = []
     seen_urls: set[str] = set()
@@ -184,7 +182,7 @@ def _realsound(settings: Settings, client: httpx.Client) -> list[_Pick]:
     picks: list[_Pick] = []
     for url in articles[: settings.ranking_realsound_features]:
         pace.wait()
-        page = client.get(url, follow_redirects=True).raise_for_status().text
+        page = _get(client, url).text
         published_m = re.search(r'"datePublished"\s*:\s*"(\d{4}-\d{2}-\d{2})', page)
         if not published_m:
             raise ValueError("missing Real Sound article date")
@@ -206,9 +204,7 @@ def _mangapedia(settings: Settings, client: httpx.Client) -> list[_Pick]:
     """Extract explicitly curated manga from MangaPedia editorial theme guides."""
     pace = Pace(settings.source_interval_s)
     pace.wait()
-    index = (
-        client.get(settings.ranking_mangapedia_url, follow_redirects=True).raise_for_status().text
-    )
+    index = _get(client, settings.ranking_mangapedia_url).text
     guides: list[tuple[str, str]] = []
     seen_paths: set[str] = set()
     for path, label in re.findall(r'href="(/gd/[a-z0-9]+)"[^>]*>(.*?)</a>', index, re.S):
@@ -224,8 +220,14 @@ def _mangapedia(settings: Settings, client: httpx.Client) -> list[_Pick]:
     for path, guide_title in guides[: settings.ranking_mangapedia_features]:
         url = urljoin(settings.ranking_mangapedia_url, path)
         pace.wait()
-        page = client.get(url, follow_redirects=True).raise_for_status().text
-        date_m = re.search(r"(\d{4})/(\d{2})/(\d{2})", page)
+        page = _get(client, url).text
+        header = re.sub(
+            r"<(?:script|style)\b[^>]*>.*?</(?:script|style)>",
+            " ",
+            page.split("<h2", 1)[0],
+            flags=re.S | re.I,
+        )
+        date_m = re.search(r"\b(20\d{2})/(\d{2})/(\d{2})\b", re.sub("<[^>]+>", " ", header))
         if not date_m:
             raise ValueError("missing MangaPedia guide date")
         day = date(int(date_m[1]), int(date_m[2]), int(date_m[3]))
@@ -262,7 +264,7 @@ def _board(
     titles: _Titles, board_id: str, source: str, feed: str, label: str, picks: list[_Pick]
 ) -> Board:
     entries: dict[str, Entry] = {}
-    dates = []
+    dated: list[tuple[date, str]] = []
     for pick in picks:
         day, url, title = pick.day, pick.url, pick.title
         article = urlsplit(url)
@@ -272,9 +274,10 @@ def _board(
         wid = _match(titles, pick)
         if not wid and board_id != "indie-ikkan":
             continue
-        dates.append(day)
+        dated.append((day, url))
+        dedup_key = f"id:{wid}" if wid is not None else f"t:{name}"
         entries.setdefault(
-            name,
+            dedup_key,
             Entry(
                 id=wid,
                 title=titles.original[wid] if wid else title,
@@ -285,6 +288,8 @@ def _board(
         )
     if not entries:
         raise ValueError("no usable recommendations")
+    latest = max(day for day, _ in dated)
+    latest_url = next(url for day, url in dated if day == latest)
     descriptions = {
         "indie-next": (
             "取博客近期荐书专题中单列介绍的日漫，含多期专题与冷门完结选单，同作只列一次。"
@@ -304,20 +309,21 @@ def _board(
         group="indie",
         source=source,
         title=f"{source} · {label}",
-        updated=max(dates),
-        source_url=next(iter(entries.values())).source_url,
+        updated=latest,
+        source_url=latest_url,
         description=descriptions[board_id],
         entries=list(entries.values()),
     )
 
 
-def refresh_indie(settings: Settings, client: httpx.Client) -> int:
+def refresh_indie(settings: Settings, client: httpx.Client, titles: _Titles | None = None) -> int:
     """Retain each last good snapshot independently if a site is unreachable or changes."""
-    try:
-        titles = _Titles(open_catalog(settings).con)
-    except (CatalogMissing, sqlite3.Error) as exc:
-        print(f"indie: {exc}")
-        return 1
+    if titles is None:
+        try:
+            titles = _Titles(open_catalog(settings).con)
+        except (CatalogMissing, sqlite3.Error) as exc:
+            print(f"indie: {exc}")
+            return 1
     old = current_boards(settings)
     failed = False
     for key, source, feed, label, parse in (

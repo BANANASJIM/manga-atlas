@@ -20,6 +20,17 @@ def test_packaged_snapshots() -> None:
         assert all(e.title.strip() for e in board.entries)
 
 
+def test_current_boards_preserves_first_seen_series_order(settings: Settings) -> None:
+    # Trailing archived editions (e.g. konomanga-2026-men) must not demote flagship series.
+    boards = rankings.current_boards(settings)
+    ranking_ids = [b.id for b in boards.values() if b.group == "ranking"]
+    assert ranking_ids[0] == "konomanga-2027-men"
+    assert ranking_ids[1] == "konomanga-2026-men"
+    assert ranking_ids[2] == "konomanga-2027-women"
+    awards_ids = [b.id for b in boards.values() if b.group == "awards"]
+    assert awards_ids.index("tezuka-2026") < awards_ids.index("anan-2026")
+
+
 @pytest.mark.parametrize("url", ["http://example.org", "javascript:alert(1)", "//example.org"])
 def test_snapshot_links_must_be_https(url: str) -> None:
     with pytest.raises(ValueError, match="source_url"):

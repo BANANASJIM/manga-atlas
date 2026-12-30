@@ -138,7 +138,11 @@ def _similar(
         if grp in _SIMILAR_SKIP_GROUPS:
             continue
         doc_freq = df.get(tid, 0)
-        if doc_freq < 2 or (total_works >= 100 and doc_freq > total_works * 0.45):
+        if (
+            doc_freq < 2
+            or doc_freq >= total_works
+            or (total_works >= 100 and doc_freq > total_works * 0.45)
+        ):
             continue
         idf = math.log((total_works + 1) / (doc_freq + 1))
         tf = 1.0 + 0.35 * math.log1p(votes if votes > 0 else (4 if official else 2))
@@ -231,7 +235,7 @@ def _similar(
         norm = raw / math.sqrt(max(tcounts.get(wid, 1), 3))
         if region and reg == region:
             norm *= 1.15
-        if sc and vts >= 15:
+        if sc is not None and vts >= settings.score_min_votes:
             norm *= 0.72 + 0.06 * max(min(sc, 9.0), 4.0)
         else:
             norm *= 1.10

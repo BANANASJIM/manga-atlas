@@ -620,3 +620,18 @@ def test_random_sort_reroll_and_lucky_draw(page: Page, fake: Fake) -> None:
     page.wait_for_url(lambda u: u != first_work and "/work/" in u)
     page.get_by_role("link", name="返回结果").click()
     page.wait_for_url(has_query(region="日本", sort="random"))
+
+    # Direct /?sort=random without seed canonicalizes the URL so ←/→ and back stay deterministic.
+    page.goto("/?sort=random")
+    page.wait_for_url(re.compile(r"sort=random&seed=\d+"))
+
+    # Narrow desktop header (870px) has no horizontal overflow with 5 nav tabs.
+    page.set_viewport_size({"width": 870, "height": 720})
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+    # A 1-result filter must not show 再来一本 (which would reload itself).
+    page.goto("/?q=青之花")
+    expect(page.locator(".grid a.card")).to_have_count(1)
+    page.locator("button.lucky").click()
+    page.wait_for_url(re.compile(r"/work/\d+$"))
+    expect(page.get_by_role("button", name="再来一本")).to_have_count(0)

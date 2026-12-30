@@ -43,10 +43,12 @@ class Service:
                     for batch in batched(ids, self.settings.search_uploads_batch):
                         uploads.extend(await self.client.latest_uploads(batch))
                     self._uploads = uploads
+                    ttl = self.settings.search_uploads_ttl_s
                 except SuwayomiError:
                     self._uploads = None
+                    ttl = min(5.0, self.settings.search_uploads_ttl_s)
                 self._upload_ids = ids
-                self._uploads_until = self.loop.time() + self.settings.search_uploads_ttl_s
+                self._uploads_until = self.loop.time() + ttl
             return self._uploads
 
     async def status(self) -> dict[str, Any]:

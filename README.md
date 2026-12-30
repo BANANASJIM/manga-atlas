@@ -32,10 +32,11 @@ The interface is in Chinese.
   discussions, independent recommendations and genre charts. Follow a title back to the lists
   that picked it, or look for works that only appeared on independent sites.
   [Updating the charts](docs/configuration.md#rankings) is optional.
-- **Where to read (在哪读)**: the work page asks every configured source and marks each one ✓
-  (the same work) or ≈ (probably the same work, for example under another translation but with
-  the same author). 只看能读 keeps the works some source is known to carry; 检查本页 checks a whole
-  page of results.
+- **Where to read (在哪读)** & **Similar works (相似作品)**: the work page asks every configured
+  source and marks each one ✓ (the same work) or ≈ (probably the same work, for example under
+  another translation but with the same author), and lists IDF-weighted similar works by shared
+  tags while excluding direct relations and duplicate sequels. 只看能读 keeps the works some source
+  is known to carry; 检查本页 checks a whole page of results.
 - **Built-in reader & mobile PWA**: open any readable source straight into its chapter list and
   full-screen reader (vertical scroll, RTL manga, LTR single-page, or RTL double-page spread with
   wide-page detection), with per-manga mode memory, double-tap zoom, night background/brightness

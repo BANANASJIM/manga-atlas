@@ -123,7 +123,7 @@ function rankItem(item, board, genres) {
       'div.rank-art',
       null,
       cover(item),
-      item.source_count && h('span.rank-count', null, R.sources(item.source_count)),
+      item.source_count > 0 && h('span.rank-count', null, R.sources(item.source_count)),
       position > 0 && h('span.rank-number', { 'data-position': position, 'aria-label': R.rank(position) }, position),
     ),
     h(
@@ -176,17 +176,17 @@ function results(data, board, genre) {
 
 export function renderRankings(root, loc, hstate) {
   const ctrl = new AbortController();
-  const params = new URLSearchParams(loc.search);
-  const genre = params.get('genre') || '';
   shell.setQuery('');
   shell.setSwitches(null);
   shell.setActiveTab('rankings');
   shell.setReaderMode(false);
   document.title = `${R.title} · ${W.brand}`;
-  load();
+  load(true, new URLSearchParams(loc.search));
   return { cleanup: () => ctrl.abort() };
 
-  async function load() {
+  async function load(restoreScroll = false, initialParams = null) {
+    const params = initialParams || new URLSearchParams(location.search);
+    const genre = params.get('genre') || '';
     // Keep the category links usable while switching, even on a slow phone connection.
     const nav = root.querySelector('.rank-groups');
     swap(root, h('section.rankings', null, h('header.hub-head', null, h('h1', null, R.title)), nav,
@@ -200,7 +200,7 @@ export function renderRankings(root, loc, hstate) {
       swap(root, h('div.empty', { role: 'alert' },
         h('p.empty-title', null, invalid ? R.invalid : W.failed),
         invalid ? h('a.btn', { href: '/rankings', 'data-link': '' }, R.reset)
-          : h('button.btn', { type: 'button', onclick: load }, W.retry)));
+          : h('button.btn', { type: 'button', onclick: () => load(false) }, W.retry)));
       return;
     }
     if (ctrl.signal.aborted) return;
@@ -213,7 +213,8 @@ export function renderRankings(root, loc, hstate) {
         state: { boardURL: here(), boardTitle: board.title, boardIds: linkedIds },
       });
     };
-    history.replaceState(hstate, '', boardURL(board.id, genre));
+    const nextState = restoreScroll ? hstate : { ...(history.state || {}), scrollY: 0 };
+    history.replaceState(nextState, '', boardURL(board.id, genre));
     document.title = [genre, board.title, W.brand].filter(Boolean).join(` ${W.sep} `);
     swap(root, h(
       'section.rankings',
@@ -221,7 +222,7 @@ export function renderRankings(root, loc, hstate) {
       h('header.hub-head', null,
         h('h1.grow', null, R.title),
         linkedIds.length > 0 && h('button.link-btn.rank-lucky', { type: 'button', onclick: pickRandom }, icon('dice'), R.lucky),
-        h('button.link-btn', { type: 'button', onclick: load }, icon('refresh'), R.refresh),
+        h('button.link-btn', { type: 'button', onclick: () => load(false) }, icon('refresh'), R.refresh),
         shareButton(),
       ),
       groupNav(data.boards, board),
@@ -231,6 +232,6 @@ export function renderRankings(root, loc, hstate) {
     const sidebar = root.querySelector('.rank-selectors');
     const active = sidebar?.querySelector('.rank-genres [aria-current]') || sidebar?.querySelector('[aria-current]');
     if (active) sidebar.scrollTop = Math.max(0, active.offsetTop + active.offsetHeight - sidebar.clientHeight);
-    window.scrollTo(0, hstate.scrollY ?? 0);
+    window.scrollTo(0, restoreScroll ? (hstate.scrollY ?? 0) : 0);
   }
 }
